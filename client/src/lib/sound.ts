@@ -1,0 +1,82 @@
+/** Small sounds made on the fly with Web Audio, so there are no files to load. */
+let ctx: AudioContext | null = null;
+
+function audio() {
+  ctx ??= new AudioContext();
+  if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+// Browsers only let a page make sound after the person has touched it, so wake the audio on the first touch.
+for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => audio(), { once: true, capture: true });
+
+/** One hard little impact, like two marbles or a die on a table: a short burst of bright, out-of-tune ringing. */
+function clack(a: AudioContext, at: number, pitch: number, loud: number) {
+  const tune = pitch * (0.94 + Math.random() * 0.12); // no two hits sound quite the same
+  // Ringing modes of a small solid ball are not in tune with each other, which is what makes it sound hard.
+  for (const [ratio, level, ring] of [[1, 1, 0.05], [2.76, 0.5, 0.03], [5.4, 0.25, 0.018]] as const) {
+    const out = a.createGain();
+    out.connect(a.destination);
+    out.gain.setValueAtTime(0.0001, at);
+    out.gain.exponentialRampToValueAtTime(loud * level, at + 0.0015);
+    out.gain.exponentialRampToValueAtTime(0.0001, at + ring);
+    const tone = a.createOscillator();
+    tone.frequency.value = tune * ratio;
+    tone.connect(out);
+    tone.start(at); tone.stop(at + ring + 0.01);
+  }
+  // The tick of the contact itself.
+  const length = Math.floor(a.sampleRate * 0.006);
+  const buffer = a.createBuffer(1, length, a.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2;
+  const noise = a.createBufferSource();
+  noise.buffer = buffer;
+  const high = a.createBiquadFilter();
+  high.type = 'highpass';
+  high.frequency.value = 3000;
+  const tick = a.createGain();
+  tick.gain.value = loud * 0.8;
+  noise.connect(high).connect(tick).connect(a.destination);
+  noise.start(at);
+}
+
+/** Hits that come quicker and softer each time, like something bouncing to rest. */
+function bounce(a: AudioContext, at: number, pitch: number, loud: number, hits: number, gap: number) {
+  let t = at;
+  for (let n = 0; n < hits; n++) {
+    clack(a, t, pitch, loud * 0.45 ** n);
+    t += gap * 0.68 ** n;
+  }
+}
+
+/** A soft gong for check. */
+function gong(a: AudioContext, at: number) {
+  for (const [f, loud] of [[392, 0.16], [588, 0.08], [784, 0.05], [1176, 0.025]] as const) {
+    const out = a.createGain();
+    out.connect(a.destination);
+    out.gain.setValueAtTime(0.0001, at);
+    out.gain.exponentialRampToValueAtTime(loud, at + 0.01);
+    out.gain.exponentialRampToValueAtTime(0.0001, at + 1.1);
+    const tone = a.createOscillator();
+    tone.frequency.value = f;
+    tone.connect(out);
+    tone.start(at); tone.stop(at + 1.15);
+  }
+}
+
+export type Sound = 'move' | 'capture' | 'check';
+
+export function play(sound: Sound) {
+  if (!ctx || ctx.state !== 'running') return; // not allowed yet: stay quiet rather than queue sounds
+  const a = ctx, now = a.currentTime + 0.01;
+  // A move: a marble set down, with a couple of small bounces.
+  if (sound === 'move') bounce(a, now, 2300, 0.32, 3, 0.07);
+  // A capture: a hard knock of piece on piece, then a rattle like a rolled die.
+  if (sound === 'capture') {
+    clack(a, now, 1700, 0.5);
+    clack(a, now + 0.004, 2600, 0.3);
+    for (let n = 0, t = now + 0.06; n < 6; n++, t += 0.05 * 0.82 ** n + Math.random() * 0.015) clack(a, t, 1900 + Math.random() * 900, 0.22 * 0.72 ** n);
+  }
+  if (sound === 'check') gong(a, now + 0.12);
+}

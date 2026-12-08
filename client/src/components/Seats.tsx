@@ -1,0 +1,50 @@
+import type { PersonView, Side } from '@xiangqi/shared';
+import type { LiveRoom } from '../hooks/useRoom.ts';
+import { useText, type Text } from '../lib/i18n.ts';
+import { socket } from '../lib/socket.ts';
+import { faceOf } from '../lib/art.ts';
+
+function MoveMenu({ room, person }: { room: LiveRoom; person: PersonView }) {
+  const t = useText();
+  if (!room.youAreHost) return null;
+  return (
+    <select aria-label={t.movePerson(person.name)} value={person.side ?? 'watch'}
+      onChange={e => socket.emit('room:place', { key: person.key, to: e.target.value === 'watch' ? null : e.target.value as Side })}>
+      <option value="red">{t.side('red')}</option>
+      <option value="black">{t.side('black')}</option>
+      <option value="watch" disabled={!room.rules.allowSpectators}>{t.spectator}</option>
+    </select>
+  );
+}
+
+function notes(person: PersonView, t: Text) {
+  return [person.isHost && t.host, !person.connected && t.disconnected].filter(Boolean).join(t.comma);
+}
+
+/** Everyone in the room before the game starts. The host can move people. */
+export function Seats({ room }: { room: LiveRoom }) {
+  const t = useText();
+  const you = (p: PersonView) => p.name + (p.key === room.yourKey ? t.you : '');
+  return (
+    <>
+      <div className="versus">
+        {(['red', 'black'] as const).map(side => {
+          const person = room.players.find(p => p.side === side);
+          return (
+            <div key={side} className={person ? 'seat' : 'seat empty'}>
+              <img key={person?.key ?? 'none'} src={faceOf(room.game, side)} alt="" />
+              <b>{person ? you(person) : t.emptySeat}</b>
+              <span>{[t.side(side), person && notes(person, t)].filter(Boolean).join(t.comma)}</span>
+              {person && <MoveMenu room={room} person={person} />}
+            </div>
+          );
+        })}
+      </div>
+      {room.spectators.length > 0 && (
+        <div className="audience"><h3>{t.watchTitle}</h3>
+          <ul>{room.spectators.map(p => <li key={p.key}><div><b>{you(p)}</b>{notes(p, t) && <span>{notes(p, t)}</span>}</div><MoveMenu room={room} person={p} /></li>)}</ul>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "xiangqi", "runtimeExecutable": "/bin/zsh", "runtimeArgs": ["-ic", "nvm use default >/dev/null; npm run dev"], "port": 5180 }
+  ]
+}

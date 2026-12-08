@@ -1,0 +1,8 @@
+/* Tailwind for the liquid glass controls, then the app's own styles in a layer of their own,
+   so the glass controls' utility classes always win over them. */
+@layer theme, base, app, components, utilities;
+@import "tailwindcss";
+@import "./app.css" layer(app);
+
+/* The glass controls follow a dark page wherever data-theme="dark" is set. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));

@@ -1,0 +1,136 @@
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import { MESSAGES, MAX_SECONDS, MIN_SECONDS, type ChessType, type EndReason, type GameId, type Message, type PieceType, type Side } from '@xiangqi/shared';
+
+export type Lang = 'en' | 'zh';
+/** Who lost, from the reader's point of view. Spectators see the side. */
+type Loser = 'you' | 'opponent' | Side;
+
+const enSide = (s: Side): string => (s === 'red' ? 'Red' : 'Black');
+const enLoser = (l: Loser) => (l === 'you' ? 'You' : l === 'opponent' ? 'Your opponent' : enSide(l));
+const zhSide = (s: Side) => (s === 'red' ? '紅方' : '黑方');
+const zhLoser = (l: Loser) => (l === 'you' ? '你' : l === 'opponent' ? '對手' : zhSide(l));
+const enPiece: Record<PieceType, string> = { general: 'general', advisor: 'advisor', elephant: 'elephant', horse: 'horse', chariot: 'chariot', cannon: 'cannon', soldier: 'soldier' };
+const zhPiece: Record<Side, Record<PieceType, string>> = {
+  red: { general: '帥', advisor: '仕', elephant: '相', horse: '馬', chariot: '車', cannon: '砲', soldier: '兵' },
+  black: { general: '將', advisor: '士', elephant: '象', horse: '馬', chariot: '車', cannon: '炮', soldier: '卒' },
+};
+
+const enDraws = { material: 'Neither side has enough pieces to checkmate', fifty: 'Fifty moves with no capture or pawn move', repetition: 'The same position came up three times' };
+const zhDraws = { material: '雙方子力都不足以將死', fifty: '連續五十步沒有吃子或動兵', repetition: '同一局面出現三次' };
+const enChessPiece: Record<ChessType, string> = { king: 'king', queen: 'queen', rook: 'rook', bishop: 'bishop', knight: 'knight', pawn: 'pawn' };
+const zhChessPiece: Record<ChessType, string> = { king: '國王', queen: '皇后', rook: '城堡', bishop: '主教', knight: '騎士', pawn: '士兵' };
+
+const en = {
+  title: 'Chinese chess', tagline: 'Chinese chess with a friend', switchTo: '中文',
+  homeTitle: 'Start a room or join one', homeNote: 'The first two people in a room play. Anyone after that watches.', or: 'or',
+  yourName: 'Your name', createRoom: 'Create room', creating: 'Creating room', roomCode: 'Room code', sixDigits: '6 digits', join: 'Join',
+  noServer: 'Cannot reach the game server. Try again.', retrying: 'Cannot reach the game server. Retrying.',
+  joining: (code: string) => `Joining room ${code}`, backHome: 'Back to home', lost: 'Connection lost. Reconnecting.',
+  room: 'Room', copyInvite: (code: string) => `Room ${code}, copy invite link`, linkCopied: 'Link copied', inviteLink: 'Invite link', close: 'Close',
+  changeName: 'Change your name', nameLabel: 'Name everyone sees', save: 'Save', cancel: 'Cancel',
+  leave: 'Leave', leaveTitle: 'Leave this game?', leaveNote: 'Leaving now counts as a loss.', leaveYes: 'Leave and lose', keepPlaying: 'Keep playing',
+  shareCode: 'Share this code to play', players: 'Players', redFirst: 'Red moves first', takeSeat: 'Take the empty seat', emptySeat: 'Empty seat',
+  side: enSide, spectator: 'Spectator', movePerson: (name: string) => `Move ${name}`, host: 'Host', disconnected: 'Disconnected', you: ' (you)', comma: ', ',
+  rules: 'Room rules', start: 'Start game', needTwo: 'Waiting for two players', waitHost: 'Waiting for the host to start',
+  undoRule: 'Allow undo', undoNote: 'Your opponent must agree each time', watchRule: 'Allow spectators', watchNote: 'Others can watch with the room code',
+  watchSeat: 'Take a seat before turning this off', watchKick: (n: number) => `Turning this off removes ${n} ${n === 1 ? 'spectator' : 'spectators'}`,
+  timerRule: 'Turn timer', timerNote: 'Run out of time and you lose', perTurn: 'Time per turn', custom: 'Custom', secondsRange: `Seconds (${MIN_SECONDS} to ${MAX_SECONDS})`,
+  undo: 'Undo', undoAsked: 'Undo asked', spectators: 'Spectators', allowed: 'Allowed', notAllowed: 'Not allowed', off: 'Off',
+  seconds: (s: number) => (s % 60 ? `${s} sec` : `${s / 60} min`), eachTurn: (time: string) => `${time} per turn`,
+  win: 'You win', lose: 'You lose', draw: 'Draw', sideWins: (s: Side) => `${enSide(s)} wins`, yourTurn: 'Your turn', thinking: (name: string) => `${name} is thinking`,
+  ended: (reason: EndReason, l: Loser): string => ({
+    checkmate: 'Checkmate', stalemate: `${enLoser(l)} had no legal moves`, resign: `${enLoser(l)} resigned`, timeout: `${enLoser(l)} ran out of time`, left: `${enLoser(l)} left the game`, ...enDraws,
+  })[reason],
+  watching: 'You are watching', watchers: (names: string) => `Watching: ${names}`, watchTitle: 'Watching',
+  asksUndo: ' asks to take back their last move.', allow: 'Allow', decline: 'Decline',
+  wantsAgain: (name: string) => `${name} wants to play again.`, playAgain: 'Play again', waitOpponent: 'Waiting for opponent',
+  resign: 'Resign', resignTitle: 'Resign this game?', resignNote: 'Your opponent wins.', resignYes: 'Resign', toMove: 'To move',
+  hints: 'Piece hints', sound: 'Sound', viewBoard: 'View board', check: 'Check', captured: (n: number) => `Captured ${n}`,
+  nowSide: (s: Side) => `You are now ${enSide(s)}`, nowWatching: 'You are now watching', nowHost: 'You are now the host',
+  joined: (n: string) => `${n} joined`, dropped: (n: string) => `${n} lost connection`, back: (n: string) => `${n} is back`, left: (n: string) => `${n} left`,
+  undoAllowed: 'Undo allowed, move taken back', undoDeclined: 'Undo declined',
+  board: 'Chinese chess board', piece: (s: Side, p: PieceType) => `${enSide(s)} ${enPiece[p]}`, emptyPoint: 'empty point',
+  chessPiece: (s: Side, p: ChessType) => `${enSide(s)} ${enChessPiece[p]}`, emptySquare: 'empty square', promoteTitle: 'Promote to', promoteTo: (p: ChessType) => enChessPiece[p].replace(/^./, c => c.toUpperCase()),
+  lobbyTitle: (game: string) => `${game} with a friend`, games: 'Games',
+  point: (what: string, at: string) => `${what}, ${at}`, capture: ', capture', moveHere: ', move here',
+  server: (m: Message): string => m,
+};
+
+export type Text = typeof en;
+
+const zh: Text = {
+  title: '象棋', tagline: '與朋友對弈', switchTo: 'English',
+  homeTitle: '開房間，或加入房間', homeNote: '房間裡前兩位是棋手，之後加入的人觀戰。', or: '或',
+  yourName: '你的名字', createRoom: '建立房間', creating: '正在建立房間', roomCode: '房間號碼', sixDigits: '6 位數字', join: '加入',
+  noServer: '無法連線到伺服器，請再試一次。', retrying: '無法連線到伺服器，正在重試。',
+  joining: code => `正在加入房間 ${code}`, backHome: '返回首頁', lost: '連線中斷，正在重新連線。',
+  room: '房間', copyInvite: code => `房間 ${code}，複製邀請連結`, linkCopied: '已複製連結', inviteLink: '邀請連結', close: '關閉',
+  changeName: '更改名字', nameLabel: '大家看到的名字', save: '儲存', cancel: '取消',
+  leave: '離開', leaveTitle: '離開對局？', leaveNote: '現在離開將判負。', leaveYes: '離開並認輸', keepPlaying: '繼續下棋',
+  shareCode: '分享號碼，一起對弈', players: '棋手', redFirst: '紅方先行', takeSeat: '坐入空位', emptySeat: '空位',
+  side: zhSide, spectator: '觀戰', movePerson: name => `調整 ${name} 的座位`, host: '房主', disconnected: '已斷線', you: '（你）', comma: '，',
+  rules: '房間規則', start: '開始對局', needTwo: '等待兩位棋手', waitHost: '等待房主開始',
+  undoRule: '允許悔棋', undoNote: '每次都須對手同意', watchRule: '允許觀戰', watchNote: '其他人可用房間號碼觀戰',
+  watchSeat: '請先入座再關閉', watchKick: n => `關閉後將移除 ${n} 位觀戰者`,
+  timerRule: '每步限時', timerNote: '超時判負', perTurn: '每步時間', custom: '自訂', secondsRange: `秒數（${MIN_SECONDS} 至 ${MAX_SECONDS}）`,
+  undo: '悔棋', undoAsked: '已請求悔棋', spectators: '觀戰', allowed: '允許', notAllowed: '不允許', off: '關閉',
+  seconds: s => (s % 60 ? `${s} 秒` : `${s / 60} 分鐘`), eachTurn: time => `每步 ${time}`,
+  win: '你贏了', lose: '你輸了', draw: '和棋', sideWins: s => `${zhSide(s)}勝`, yourTurn: '輪到你了', thinking: name => `${name} 正在思考`,
+  ended: (reason, l) => ({
+    checkmate: '將死', stalemate: `${zhLoser(l)}無子可動，困斃`, resign: `${zhLoser(l)}投降`, timeout: `${zhLoser(l)}超時`, left: `${zhLoser(l)}離開了對局`, ...zhDraws,
+  })[reason],
+  watching: '你正在觀戰', watchers: names => `觀戰：${names}`, watchTitle: '觀戰',
+  asksUndo: ' 請求悔棋，收回上一步。', allow: '同意', decline: '拒絕',
+  wantsAgain: name => `${name} 想再來一局。`, playAgain: '再來一局', waitOpponent: '等待對手',
+  resign: '投降', resignTitle: '確定投降？', resignNote: '本局由對手獲勝。', resignYes: '投降', toMove: '走棋',
+  hints: '棋子圖示', sound: '音效', viewBoard: '查看棋盤', check: '將軍', captured: n => `已吃 ${n} 子`,
+  nowSide: s => `你現在是${zhSide(s)}`, nowWatching: '你現在是觀戰者', nowHost: '你現在是房主',
+  joined: n => `${n} 加入了`, dropped: n => `${n} 斷線了`, back: n => `${n} 回來了`, left: n => `${n} 離開了`,
+  undoAllowed: '同意悔棋，已收回一步', undoDeclined: '悔棋被拒絕',
+  board: '象棋棋盤', piece: (s, p) => `${zhSide(s)}${zhPiece[s][p]}`, emptyPoint: '空點',
+  chessPiece: (s, p) => `${zhSide(s)}${zhChessPiece[p]}`, emptySquare: '空格', promoteTitle: '升變為', promoteTo: p => zhChessPiece[p],
+  lobbyTitle: game => `與朋友下${game}`, games: '遊戲',
+  point: (what, at) => `${what}，${at}`, capture: '，可吃', moveHere: '，可走',
+  server: m => MESSAGES[m] ?? m,
+};
+
+// Chess shares almost all of its wording. Its seats are White and Black, and it can end in a draw.
+const enWhite = (s: Side) => (s === 'red' ? 'White' : 'Black');
+const zhWhite = (s: Side) => (s === 'red' ? '白方' : '黑方');
+const enChess: Text = {
+  ...en, title: 'Chess', tagline: 'Chess with a friend', redFirst: 'White moves first', board: 'Chess board',
+  side: enWhite, sideWins: s => `${enWhite(s)} wins`, nowSide: s => `You are now ${enWhite(s)}`,
+  chessPiece: (s, p) => `${enWhite(s)} ${enChessPiece[p]}`,
+  // The loser's side, when named, starts the sentence.
+  ended: (reason, l) => (reason === 'stalemate' ? 'Stalemate' : en.ended(reason, l).replace(/^Red\b/, 'White')),
+};
+const zhChess: Text = {
+  ...zh, title: '西洋棋', tagline: '與朋友下西洋棋', redFirst: '白方先行', board: '西洋棋棋盤',
+  side: zhWhite, sideWins: s => `${zhWhite(s)}勝`, nowSide: s => `你現在是${zhWhite(s)}`,
+  chessPiece: (s, p) => `${zhWhite(s)}${zhChessPiece[p]}`,
+  ended: (reason, l) => (reason === 'stalemate' ? '逼和' : zh.ended(reason, l).replace(/^紅方/, '白方')),
+};
+
+const KEY = 'xiangqi.lang';
+const saved = localStorage.getItem(KEY);
+let lang: Lang = saved === 'en' || saved === 'zh' ? saved : navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+const listeners = new Set<() => void>();
+const markPage = () => { document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en'; };
+markPage();
+
+export function toggleLang() {
+  lang = lang === 'en' ? 'zh' : 'en';
+  localStorage.setItem(KEY, lang);
+  markPage();
+  listeners.forEach(fn => fn());
+}
+/** The current wording for a game, for code outside components. */
+export const text = (game: GameId = 'xiangqi'): Text => (game === 'chess' ? (lang === 'zh' ? zhChess : enChess) : lang === 'zh' ? zh : en);
+
+/** Which game the page is about, so shared parts of a room say White or Red as they should. */
+export const GameContext = createContext<GameId>('xiangqi');
+/** The current wording. Components using it redraw when the language changes. */
+export function useText() {
+  useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => lang);
+  return text(useContext(GameContext));
+}
