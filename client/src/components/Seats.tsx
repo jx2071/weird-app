@@ -3,17 +3,19 @@ import type { LiveRoom } from '../hooks/useRoom.ts';
 import { useText, type Text } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
 import { faceOf } from '../lib/art.ts';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
 
 function MoveMenu({ room, person }: { room: LiveRoom; person: PersonView }) {
   const t = useText();
   if (!room.youAreHost) return null;
   return (
-    <select aria-label={t.movePerson(person.name)} value={person.side ?? 'watch'}
-      onChange={e => socket.emit('room:place', { key: person.key, to: e.target.value === 'watch' ? null : e.target.value as Side })}>
-      <option value="red">{t.side('red')}</option>
-      <option value="black">{t.side('black')}</option>
-      <option value="watch" disabled={!room.rules.allowSpectators}>{t.spectator}</option>
-    </select>
+    <GlassSelect className="seat-move w-40! max-w-full" label={t.movePerson(person.name)} value={person.side ?? 'watch'}
+      onValueChange={to => to && socket.emit('room:place', { key: person.key, to: to === 'watch' ? null : to as Side })}
+      options={[
+        { value: 'red', label: t.side('red') },
+        { value: 'black', label: t.side('black') },
+        { value: 'watch', label: t.spectator, disabled: !room.rules.allowSpectators },
+      ]} />
   );
 }
 

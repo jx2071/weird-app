@@ -130,20 +130,21 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .versus { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .seat { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 12px; text-align: center; min-width: 0; overflow-wrap: anywhere; background: var(--raised); border-radius: 12px; }
 .seat img { width: 72px; margin-bottom: 12px; }
-.seat b { font-size: 15px; font-weight: 500; max-width: 100%; }
-.seat span { font-size: 13px; color: var(--text-2); margin-bottom: 12px; }
-.seat select { margin-top: auto; }
+.seat > b { font-size: 15px; font-weight: 500; max-width: 100%; }
+.seat > span { font-size: 13px; color: var(--text-2); margin-bottom: 12px; }
+.seat .seat-move { margin-top: auto; }
 .seat.empty { background: transparent; border: 1px dashed var(--line-strong); }
 .seat.empty img { opacity: .3; }
 .seat.empty b { color: var(--text-2); font-weight: 400; }
 .audience { display: grid; gap: 8px; }
 .audience ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .audience li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 0 4px; border-top: 1px solid var(--line); }
-.audience li div { min-width: 0; overflow-wrap: anywhere; }
-.audience li b { font-weight: 500; font-size: 14px; }
-.audience li span { display: block; font-size: 13px; color: var(--text-2); }
-.waiting select { min-height: 36px; padding: 0 10px; flex: none; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; }
-.waiting select:focus-visible { outline: 2px solid var(--jade); outline-offset: 1px; }
+.audience li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.audience li > div:first-child > b { font-weight: 500; font-size: 14px; }
+.audience li > div:first-child > span { display: block; font-size: 13px; color: var(--text-2); }
+/* The host's menu for moving someone. Its label is for screen readers: the card already names the person. */
+.seat-move { flex: none; }
+.seat-move > :first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rules { display: grid; gap: 4px; }
 .rules .setting { min-height: 56px; }
 .pertime { display: grid; gap: 12px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); animation: rise .25s var(--ease) both; }
