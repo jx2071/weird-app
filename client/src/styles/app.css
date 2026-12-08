@@ -36,25 +36,25 @@ label input { width: 100%; }
 .pitch h1 { font-size: 56px; line-height: 1.06; font-weight: 500; letter-spacing: -.03em; text-wrap: balance; }
 :lang(zh-Hant) .pitch h1 { font-weight: 700; letter-spacing: 0; line-height: 1.2; }
 .pitch p { font-size: 18px; line-height: 28px; color: var(--text-2); max-width: 36rem; }
-/* Sized so both cards fit the first screen: 222px is the top bar, page padding and the card's name row and padding. */
-.hero { width: min(1040px, 100%, calc((100dvh - 222px) / 1.1 * 2 + 132px)); margin: 0 auto; padding: 48px 32px; display: grid; align-content: center; }
-/* One card per game, each shown by its own board a few moves in. */
-.games { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.games li { animation: rise .45s var(--ease) both; }
-.games li:nth-child(1) { animation-delay: .06s; }
-.games li:nth-child(2) { animation-delay: .12s; }
-.games a { display: grid; gap: 12px; padding: 12px 12px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; transition: border-color .2s var(--ease), background-color .2s var(--ease); }
-.games a:hover { border-color: var(--line-strong); background: var(--raised); }
-.games a:focus-visible { outline: 2px solid var(--jade); outline-offset: 2px; }
-/* Both boards sit in the same 10:11 area, so the cards match. The square chess board is centred in it. */
-.games .art { aspect-ratio: 10 / 11; display: grid; align-content: center; }
-.games .preview { width: 100%; }
-.games .name { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
-.games .name b { font-size: 18px; font-weight: 500; }
-:lang(zh-Hant) .games .name b { font-weight: 700; }
-.games .name svg { width: 18px; height: 18px; color: var(--text-2); transition: transform .2s var(--ease), color .2s var(--ease); }
-.games a:hover .name svg { transform: translateX(4px); color: var(--text); }
-.preview { width: min(100%, calc((100dvh - 152px) / 1.1 + 24px)); }
+/* Home: one screen per game on the left, its piece in 3D on a sticky stage at the right. */
+.home .topbar { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.showcase { width: min(1240px, 100%); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.stage3d { grid-area: 1 / 2; position: sticky; top: 56px; height: calc(100dvh - 56px); }
+.stage3d canvas { display: block; width: 100%; height: 100%; }
+.shows { grid-area: 1 / 1; }
+.show { position: relative; min-height: calc(100dvh - 56px); display: grid; align-content: center; justify-items: start; gap: 20px; padding: 48px 32px; }
+.show .count { font-size: 13px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.show h2 { font-size: 72px; line-height: 1.02; font-weight: 500; letter-spacing: -.03em; }
+:lang(zh-Hant) .show h2 { font-weight: 700; letter-spacing: 0; line-height: 1.15; }
+.show .note { font-size: 18px; line-height: 28px; color: var(--text-2); max-width: 30rem; text-wrap: pretty; }
+.show a { margin-top: 8px; text-decoration: none; }
+.show:first-child .reveal { animation: rise .5s var(--ease) both; }
+.show:first-child .reveal:nth-child(2) { animation-delay: .06s; }
+.show:first-child .reveal:nth-child(3) { animation-delay: .12s; }
+.show:first-child .reveal:nth-child(4) { animation-delay: .18s; }
+.more { position: absolute; left: 32px; bottom: 32px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-3); animation: fade .6s 1s both; }
+.more svg { width: 16px; height: 16px; animation: nudge 2s 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(4px); } }
 .lobby { width: min(1040px, 100%); margin: 0 auto; padding: 48px 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); align-items: center; gap: 64px; }
 .lobby .pitch { display: grid; gap: 16px; animation: rise .45s var(--ease) both; }
 .lobby .pitch h1 { font-size: 40px; letter-spacing: -.02em; }
@@ -260,7 +260,17 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 @keyframes stamp { from { opacity: 0; transform: scale(2.6) rotate(-14deg); } to { transform: rotate(-5deg); } }
 
 @media (max-width: 760px) {
-  .hero, .lobby { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 20px 48px; align-content: start; }
+  .lobby { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 20px 48px; align-content: start; }
+  /* Phones: each game's words sit at the top of its screen, and the stage pins to the bottom below them.
+     The next game's words slide up behind the stage's fade. */
+  .showcase { grid-template-columns: minmax(0, 1fr); }
+  .stage3d { grid-area: 1 / 1; align-self: start; margin-top: calc(58dvh - 52px); top: 58dvh; height: 42dvh; z-index: 1; pointer-events: none;
+    background: linear-gradient(rgb(11 13 20 / 0), var(--bg) 16%); }
+  .shows { grid-area: 1 / 1; }
+  .show { min-height: calc(100dvh - 52px); align-content: start; padding: 32px 20px calc(42dvh + 24px); gap: 16px; }
+  .show h2 { font-size: 44px; }
+  .show .note { font-size: 16px; line-height: 24px; }
+  .more { position: static; }
   .game.chess { grid-template-columns: min(100%, clamp(280px, calc(100dvh - 356px), 600px)); }
   .pitch h1 { font-size: 40px; letter-spacing: -.02em; }
   .lobby .pitch h1 { font-size: 32px; }
@@ -289,7 +299,6 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
   .status h2 { font-size: 20px; }
   .seal { width: 96px; height: 96px; font-size: 70px; }
 }
-@media (max-width: 520px) { .games { grid-template-columns: minmax(0, 1fr); } }
 /* On a narrow room screen the corner keeps only the mark, so the room code fits. */
 @media (max-width: 430px) { .room .brand span { display: none; } }
 @media (prefers-reduced-motion: reduce) {

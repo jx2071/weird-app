@@ -52,6 +52,7 @@ const en = {
   board: 'Chinese chess board', piece: (s: Side, p: PieceType) => `${enSide(s)} ${enPiece[p]}`, emptyPoint: 'empty point',
   chessPiece: (s: Side, p: ChessType) => `${enSide(s)} ${enChessPiece[p]}`, emptySquare: 'empty square', promoteTitle: 'Promote to', promoteTo: (p: ChessType) => enChessPiece[p].replace(/^./, c => c.toUpperCase()),
   lobbyTitle: (game: string) => `${game} with a friend`, games: 'Games',
+  pitch: 'The river, the palace, and a cannon that has to jump. Turn on piece hints if the characters are new to you.', play: 'Play', scrollMore: 'Scroll for more games',
   point: (what: string, at: string) => `${what}, ${at}`, capture: ', capture', moveHere: ', move here',
   server: (m: Message): string => m,
 };
@@ -90,6 +91,7 @@ const zh: Text = {
   board: '象棋棋盤', piece: (s, p) => `${zhSide(s)}${zhPiece[s][p]}`, emptyPoint: '空點',
   chessPiece: (s, p) => `${zhSide(s)}${zhChessPiece[p]}`, emptySquare: '空格', promoteTitle: '升變為', promoteTo: p => zhChessPiece[p],
   lobbyTitle: game => `與朋友下${game}`, games: '遊戲',
+  pitch: '楚河漢界，炮要隔子打。看不懂棋子上的字，可以打開棋子圖示。', play: '開始', scrollMore: '往下看更多遊戲',
   point: (what, at) => `${what}，${at}`, capture: '，可吃', moveHere: '，可走',
   server: m => MESSAGES[m] ?? m,
 };
@@ -99,6 +101,7 @@ const enWhite = (s: Side) => (s === 'red' ? 'White' : 'Black');
 const zhWhite = (s: Side) => (s === 'red' ? '白方' : '黑方');
 const enChess: Text = {
   ...en, title: 'Chess', tagline: 'Chess with a friend', redFirst: 'White moves first', board: 'Chess board',
+  pitch: 'Castling, en passant and promotion are all in. Draws by stalemate and repetition are called for you.',
   side: enWhite, sideWins: s => `${enWhite(s)} wins`, nowSide: s => `You are now ${enWhite(s)}`,
   chessPiece: (s, p) => `${enWhite(s)} ${enChessPiece[p]}`,
   // The loser's side, when named, starts the sentence.
@@ -106,6 +109,7 @@ const enChess: Text = {
 };
 const zhChess: Text = {
   ...zh, title: '西洋棋', tagline: '與朋友下西洋棋', redFirst: '白方先行', board: '西洋棋棋盤',
+  pitch: '王車易位、吃過路兵、升變都有。逼和、重複局面等和棋會自動判定。',
   side: zhWhite, sideWins: s => `${zhWhite(s)}勝`, nowSide: s => `你現在是${zhWhite(s)}`,
   chessPiece: (s, p) => `${zhWhite(s)}${zhChessPiece[p]}`,
   ended: (reason, l) => (reason === 'stalemate' ? '逼和' : zh.ended(reason, l).replace(/^紅方/, '白方')),
