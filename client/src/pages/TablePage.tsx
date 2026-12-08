@@ -5,6 +5,7 @@ import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { TopBar } from '../components/TopBar.tsx';
 import { ActionBar } from '../poker/ActionBar.tsx';
+import { TableDialogs } from '../poker/TableDialogs.tsx';
 import { Felt } from '../poker/Felt.tsx';
 import { useTable } from '../hooks/useTable.ts';
 import { BRAND } from '../lib/art.ts';
@@ -36,6 +37,7 @@ function Stakes({ table }: { table: TableView }) {
         <dt>{t.rebuyRule}</dt><dd>{s.rebuy ? t.allowed : t.notAllowed}</dd>
         <dt>{t.multiRunRule}</dt><dd>{s.multiRun ? t.allowed : t.notAllowed}</dd>
         <dt>{t.straddleRule}</dt><dd>{s.straddle ? t.allowed : t.notAllowed}</dd>
+        <dt>{t.casualRule}</dt><dd>{s.casual ? t.turnedOn : t.off}</dd>
       </dl>
     );
   }
@@ -44,7 +46,7 @@ function Stakes({ table }: { table: TableView }) {
       {pick(t.seatsLabel, s.seats, SEAT_COUNTS, String, seats => set({ seats }), n => n < seated)}
       {pick(t.stackLabel, s.stack, STACKS, t.chips, stack => set({ stack }))}
       {pick(t.blindsLabel, s.bigBlind, BIG_BLINDS, t.blinds, bigBlind => set({ bigBlind }))}
-      {([['rebuy', t.rebuyRule, t.rebuyNote], ['multiRun', t.multiRunRule, t.multiRunNote], ['straddle', t.straddleRule, t.straddleNote]] as const).map(([key, label, note]) => (
+      {([['rebuy', t.rebuyRule, t.rebuyNote], ['multiRun', t.multiRunRule, t.multiRunNote], ['straddle', t.straddleRule, t.straddleNote], ['casual', t.casualRule, t.casualNote]] as const).map(([key, label, note]) => (
         <div key={key} className="setting"><Switch label={label} description={note} labelSide="left" color={JADE}
           checked={s[key]} onChange={on => set({ [key]: on })} /></div>
       ))}
@@ -78,18 +80,24 @@ export function TablePage({ code }: { code: string }) {
       <main className={`waiting tablewait ${table.phase}`}>
         {table.phase === 'waiting' && <div className="invite"><p>{t.shareTable}</p><h1>{table.code}</h1></div>}
         <section className="card">
-          <div className="cardhead"><h2>{t.seatsTitle}</h2><span>{table.paused ? t.paused : t.seatedCount(seated, table.seats.length)}</span></div>
+          <div className="cardhead">
+            <h2>{t.seatsTitle}</h2>
+            <div className="headtools"><span>{table.paused ? t.paused : t.seatedCount(seated, table.seats.length)}</span><TableDialogs table={table} /></div>
+          </div>
           <Felt table={table} />
           <ActionBar table={table} />
           {mySeat && (
             <div className="mine-tools">
-              {table.settings.straddle && table.phase === 'playing' && (
-                <div className="setting"><Switch label={t.straddleMe} labelSide="left" color={JADE} checked={table.yourStraddle} onChange={on => socket.emit('table:straddle', on)} /></div>
-              )}
               <div className="row">
+                {table.settings.straddle && table.phase === 'playing' && (
+                  <GlassButton material="tinted" className={table.yourStraddle ? mainGlass : quietGlass} aria-pressed={table.yourStraddle}
+                    onClick={() => socket.emit('table:straddle', !table.yourStraddle)}>{table.yourStraddle ? t.straddleOff : t.straddleOn}</GlassButton>
+                )}
                 {table.canRebuy && <GlassButton material="tinted" className={quietGlass} onClick={() => socket.emit('table:rebuy')}>{t.rebuyN(table.settings.stack)}</GlassButton>}
-                <GlassButton material="tinted" className={quietGlass} onClick={() => socket.emit('table:stand')}>{t.standUp}</GlassButton>
+                <GlassButton material="tinted" className={quietGlass} onClick={() => socket.emit('table:stand')}>{table.yourStandPending ? t.cancelStand : t.standUp}</GlassButton>
               </div>
+              {table.yourStraddle && table.settings.straddle && <p className="waithost" role="status">{t.straddleMe(table.settings.bigBlind * 2)}</p>}
+              {table.yourStandPending && <p className="waithost" role="status">{t.standAfter}</p>}
             </div>
           )}
           {table.watchers.length > 0 && (

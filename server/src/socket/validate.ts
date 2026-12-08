@@ -50,11 +50,11 @@ export function cleanRules(v: unknown): RoomRules {
 }
 /** A table's stakes, each one of the choices offered. Missing on create means the defaults. */
 export function cleanTableSettings(v: unknown): TableSettings {
-  const { seats, stack, bigBlind, rebuy, multiRun, straddle } = record(v);
+  const { seats, stack, bigBlind, rebuy, multiRun, straddle, casual } = record(v);
   const among = (list: readonly number[], n: unknown): n is number => list.includes(n as number);
   if (!among(SEAT_COUNTS, seats) || !among(STACKS, stack) || !among(BIG_BLINDS, bigBlind)) throw new RoomError('Bad request');
-  if (typeof rebuy !== 'boolean' || typeof multiRun !== 'boolean' || typeof straddle !== 'boolean') throw new RoomError('Bad request');
-  return { seats, stack, bigBlind, rebuy, multiRun, straddle };
+  if (typeof rebuy !== 'boolean' || typeof multiRun !== 'boolean' || typeof straddle !== 'boolean' || typeof casual !== 'boolean') throw new RoomError('Bad request');
+  return { seats, stack, bigBlind, rebuy, multiRun, straddle, casual };
 }
 export function cleanSeat(v: unknown): number {
   if (!Number.isInteger(v)) throw new RoomError('Bad request');

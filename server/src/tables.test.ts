@@ -23,7 +23,7 @@ describe('Table', () => {
     expect(names()).toEqual(['Ann', 'Bo', null, null, null, null]);
     expect(view('a')).toMatchObject({ youAreHost: true, yourSeat: 0 });
     expect(view('b')).toMatchObject({ youAreHost: false, yourSeat: 1 });
-    expect(view('a').seats[1]?.stack).toBe(1000);
+    expect(view('a').seats[1]?.stack).toBe(DEFAULT_TABLE.stack);
   });
 
   it('lets people move seats and stand up, but not into a taken seat', () => {
@@ -102,8 +102,10 @@ describe('Table play', () => {
   it('pauses with one player left, and deals again when someone sits', () => {
     table.join('b', 'Bo', 's2');
     table.start('a');
-    table.stand('b'); // folds Bo's hand
-    expect(view('a').hand?.result).not.toBeNull();
+    table.stand('b'); // gets up once this hand ends
+    expect(view('a').hand?.result).toBeNull();
+    foldOut();
+    expect(view('b').yourSeat).toBeNull();
     vi.advanceTimersByTime(config.betweenHandsMs);
     expect(view('a').paused).toBe(true);
     table.join('c', 'Cy', 's3');
@@ -125,6 +127,78 @@ describe('Table play', () => {
     table.rebuy('b');
     expect(view('b').yourStack).toBe(2000 - bPaid);
     expect(() => table.rebuy('b')).toThrow('You can buy back in once you have fewer chips than the start');
+  });
+
+  it('keeps a scoreboard of chips and buy-ins, with those who left', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    const bPaid = view('b').seats.find(s => s?.key === view('b').yourKey)!.bet;
+    table.leave('b');
+    let rows = view('a').scores;
+    expect(rows).toHaveLength(2);
+    expect(rows.find(r => r.name === 'Bo')).toMatchObject({ chips: 1000 - bPaid, bought: 1000, here: false, you: false });
+    expect(rows[0]).toMatchObject({ name: 'Ann', you: true, chips: 1000 + bPaid }); // ahead, so first
+    table.join('b', 'Bo', 's3');
+    table.rebuy('b');
+    rows = view('b').scores;
+    expect(rows.find(r => r.you)).toMatchObject({ chips: 2000 - bPaid, bought: 2000, here: true });
+  });
+
+  it('shows the last hand: the board, your cards, and cards held to a showdown', () => {
+    table.join('b', 'Bo', 's2');
+    table.join('c', 'Cy', 's3');
+    table.start('a');
+    expect(view('a').lastHand).toBeNull();
+    // One folds, the other two check it down to a showdown.
+    table.act(actor()!, { type: 'fold' });
+    for (let i = 0; i < 12 && !view('a').hand?.result; i++) {
+      const id = actor()!;
+      table.act(id, view(id).you!.canCheck ? { type: 'check' } : { type: 'call' });
+    }
+    const folder = view('a').lastHand!.players.find(p => p.folded)!;
+    for (const id of ['a', 'b', 'c']) {
+      const last = view(id).lastHand!;
+      expect(last.number).toBe(1);
+      expect(last.boards[0]).toHaveLength(5);
+      for (const p of last.players) {
+        if (p.you) expect(p.cards).toHaveLength(2);
+        else expect(p.cards === null).toBe(p.folded);
+      }
+      expect(last.players.filter(p => p.won > 0).length).toBeGreaterThan(0);
+    }
+    expect(folder.cards === null || folder.you).toBe(true);
+  });
+
+  it('hides the cards of a hand won without a showdown, except your own', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    table.act(actor()!, { type: 'fold' });
+    const last = view('a').lastHand!;
+    expect(last.uncontested).toBe(true);
+    expect(last.players.find(p => p.you)!.cards).toHaveLength(2);
+    expect(last.players.find(p => !p.you)!.cards).toBeNull();
+  });
+
+  it('stands you up only when the hand you are in ends, and counts down to the next hand', () => {
+    table.join('b', 'Bo', 's2');
+    table.join('c', 'Cy', 's3');
+    table.start('a');
+    table.stand('a');
+    expect(view('a').yourSeat).toBe(0); // still playing this hand
+    expect(view('a').yourStandPending).toBe(true);
+    expect(view('a').seats[0]?.folded).toBe(false);
+    table.stand('a'); // changed their mind
+    expect(view('a').yourStandPending).toBe(false);
+    table.stand('a');
+    foldOut();
+    expect(view('a').yourSeat).toBeNull();
+    expect(view('b').nextDealMs).toBe(config.betweenHandsMs);
+    vi.advanceTimersByTime(2000);
+    expect(view('b').nextDealMs).toBe(config.betweenHandsMs - 2000);
+    vi.advanceTimersByTime(config.betweenHandsMs);
+    expect(view('b').hand?.number).toBe(2);
+    expect(view('b').nextDealMs).toBeNull();
+    expect(view('b').seats[0]).toBeNull();
   });
 
   it('times out a player who does not act', () => {
@@ -197,5 +271,50 @@ describe('tables over sockets', () => {
       for (const s of [a, b]) s.disconnect();
       await app.io.close();
     }
+  });
+});
+
+describe('A casual table', () => {
+  let table: Table;
+  const view = (id: string) => table.viewFor(id);
+  const actor = () => [...'abc'].find(id => view(id).yourSeat !== null && view(id).yourSeat === view(id).hand?.toAct) ?? null;
+  const seatOf = (seat: number) => [...'abc'].find(id => view(id).yourSeat === seat)!;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    table = new Table('123456', { onChange: () => {}, onEmpty: () => {}, onRemoved: () => {} }, { ...DEFAULT_TABLE, seats: 6, casual: true });
+    for (const [id, name, s] of [['a', 'Ann', 's1'], ['b', 'Bo', 's2'], ['c', 'Cy', 's3']]) table.join(id!, name!, s!);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('deals each hand once both blinds are in, and puts no clock on a turn', () => {
+    table.start('a');
+    expect(view('a').hand).toBeNull();
+    const { small, big } = view('a').blinds!;
+    expect(() => table.postBlind(seatOf(3 - small - big))).toThrow('That is not allowed now');
+    table.postBlind(seatOf(small));
+    expect(view('a').blinds!.ready).toEqual([small]);
+    expect(view('a').hand).toBeNull();
+    table.postBlind(seatOf(big));
+    expect(view('a').hand?.number).toBe(1);
+    expect(view('a').hand?.smallBlind).toBe(small);
+    expect(view('a').blinds).toBeNull();
+    expect(view('a').hand?.msLeft).toBeNull();
+    vi.advanceTimersByTime(10 * config.actMs);
+    expect(view('a').hand?.result).toBeNull(); // nobody was timed out
+    for (let i = 0; i < 3 && !view('a').hand?.result; i++) table.act(actor()!, { type: 'fold' });
+    vi.advanceTimersByTime(10 * config.betweenHandsMs);
+    expect(view('a').hand?.number).toBe(1); // waits for the next blinds
+    expect(view('a').blinds?.ready).toEqual([]);
+  });
+
+  it('still moves on quickly from a player who has gone offline', () => {
+    table.start('a');
+    const { small, big } = view('a').blinds!;
+    table.postBlind(seatOf(small));
+    table.postBlind(seatOf(big));
+    const id = actor()!;
+    table.disconnect(id, `s${'abc'.indexOf(id) + 1}`);
+    vi.advanceTimersByTime(config.offlineActMs);
+    expect(view(id === 'a' ? 'b' : 'a').seats[view(id).yourSeat!]?.folded).toBe(true);
   });
 });

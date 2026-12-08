@@ -118,6 +118,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('table:runs', times => atTable((t, id) => t.chooseRuns(id, cleanCount(times))));
   socket.on('table:straddle', on => atTable((t, id) => t.setStraddle(id, on === true)));
   socket.on('table:rebuy', () => atTable((t, id) => t.rebuy(id)));
+  socket.on('table:blind', () => atTable((t, id) => t.postBlind(id)));
   socket.on('room:leave', () => { seat?.room.leave(seat.playerId); seat = null; });
   socket.on('room:sit', () => act((r, id) => r.sit(id)));
   socket.on('room:place', move => act((r, id) => { const { key, to } = cleanPlace(move); r.place(id, key, to); }));

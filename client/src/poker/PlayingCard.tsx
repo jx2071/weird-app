@@ -20,8 +20,8 @@ export function SuitIcon({ suit }: { suit: Suit }) {
   );
 }
 
-/** A card face up, or its back when `card` is null. `size` follows the CSS: sm by a seat, md on the board. */
-export function PlayingCard({ card, size = 'md' }: { card: Card | null; size?: 'sm' | 'md' }) {
+/** A card face up, or its back when `card` is null. `size` follows the CSS: sm by a seat, md on the board, lg for your own hand. */
+export function PlayingCard({ card, size = 'md' }: { card: Card | null; size?: 'sm' | 'md' | 'lg' }) {
   if (!card) return <span className={`pcard back ${size}`} aria-hidden="true" />;
   const suit = suitOf(card);
   const rank = card[0] === 'T' ? '10' : card[0];

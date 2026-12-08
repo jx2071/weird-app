@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import {
   DEFAULT_TABLE, newDeck, shuffle,
-  type HandView, type Message, type PokerAction, type TablePerson, type TableSeat, type TableSettings, type TableView,
+  type HandView, type LastHand, type Message, type PokerAction, type TablePerson, type TableSeat, type TableSettings, type TableView,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
 import { Hand } from '../poker/Hand.ts';
@@ -11,6 +11,8 @@ interface Member {
   id: string; key: number; name: string; seat: number | null; socketId: string | null; holdTimer: NodeJS.Timeout | null;
   /** Straddles when next after the big blind. */
   straddle: boolean;
+  /** Asked to stand up while still in a hand: gets up when it ends. */
+  standing: boolean;
 }
 
 export interface TableHooks {
@@ -32,6 +34,11 @@ export class Table {
   private phase: TableView['phase'] = 'waiting';
   /** Everyone's chips, by player ID. Kept when they stand up or leave, for as long as the table is open. */
   private chips = new Map<string, number>();
+  /** For the scoreboard: each player's name as last seen and everything they bought in for, by player ID. */
+  private ledger = new Map<string, { name: string; bought: number }>();
+  /** The last hand that finished, with every player's cards; each person is shown only what they may see. */
+  private last: { number: number; result: NonNullable<Hand['result']>; boards: LastHand['boards'];
+    players: { id: string; seat: number; name: string; cards: string[]; folded: boolean }[] } | null = null;
   private hand: Hand | null = null;
   private handNumber = 0;
   private button: number | null = null;
@@ -39,6 +46,10 @@ export class Table {
   /** When the player to act runs out of time, on the server's clock. */
   private deadline: number | null = null;
   private nextDeal: NodeJS.Timeout | null = null;
+  /** When the next hand is dealt, on the server's clock, while that is set. */
+  private nextDealAt: number | null = null;
+  /** At a casual table: who has put in their blind for the next hand, by player ID. It deals once both blinds are in. */
+  private blindsIn = new Set<string>();
 
   constructor(readonly code: string, private hooks: TableHooks, settings: TableSettings = DEFAULT_TABLE) {
     this.settings = { ...settings };
@@ -58,6 +69,12 @@ export class Table {
     return !!p && !p.folded;
   }
 
+  /** Whose turn it is in the hand being played, to act or to choose the runs. */
+  private isActing(m: Member) {
+    const hand = this.hand;
+    return !!hand && !hand.over && m.seat !== null && m.seat === (hand.street === 'runChoice' ? hand.chooserSeat() : hand.seatToAct());
+  }
+
   has(id: string) { return this.members.some(m => m.id === id); }
 
   /** Reconnects someone already here, or seats a newcomer at the first free seat, or lets them watch. */
@@ -67,10 +84,13 @@ export class Table {
       if (member.socketId && member.socketId !== socketId) this.hooks.onRemoved(member.socketId, 'This game was opened in another tab');
       member.socketId = socketId;
       member.name = name;
+      this.note(member);
+      // Back in time for their turn: the full clock again, or none at a casual table.
+      if (this.isActing(member)) this.startClock();
     } else {
       const seat = this.freeSeat();
       if (seat === null && this.watchers.length >= config.maxSpectators) throw new RoomError('Room is full');
-      member = { id, key: this.nextKey++, name, seat, socketId, holdTimer: null, straddle: false };
+      member = { id, key: this.nextKey++, name, seat, socketId, holdTimer: null, straddle: false, standing: false };
       this.members.push(member);
       if (this.members.length === 1) this.hostId = id;
       if (seat !== null) this.buyIn(member);
@@ -82,7 +102,16 @@ export class Table {
 
   /** Chips for someone sitting down for the first time. Anyone who has played here keeps what they had. */
   private buyIn(m: Member) {
-    if (!this.chips.has(m.id)) this.chips.set(m.id, this.settings.stack);
+    if (!this.chips.has(m.id)) {
+      this.chips.set(m.id, this.settings.stack);
+      this.ledger.set(m.id, { name: m.name, bought: this.settings.stack });
+    }
+  }
+
+  /** Keeps the scoreboard's name for a player up to date. */
+  private note(m: Member) {
+    const line = this.ledger.get(m.id);
+    if (line) line.name = m.name;
   }
 
   /** Take an empty seat, or move to it. Someone still in a hand moves after it. */
@@ -99,15 +128,23 @@ export class Table {
     this.changed();
   }
 
-  /** Get up to watch, keeping your chips. A hand you are in is folded. */
+  /**
+   * Get up to watch, keeping your chips. Someone still in a hand plays it out and gets up when it ends;
+   * asking again before then stays seated.
+   */
   stand(id: string) {
     const member = this.member(id);
     if (member.seat === null) return;
     if (this.watchers.length >= config.maxSpectators) throw new RoomError('There are too many spectators');
-    this.foldOut(member);
-    member.seat = null;
-    this.updateHold(member);
+    if (this.live(member)) member.standing = !member.standing;
+    else this.getUp(member);
     this.changed();
+  }
+
+  private getUp(member: Member) {
+    member.seat = null;
+    member.standing = false;
+    this.updateHold(member);
   }
 
   private foldOut(member: Member) {
@@ -123,7 +160,10 @@ export class Table {
     if (this.seated.length > next.seats) throw new RoomError('More people are seated than that');
     this.settings = { ...next };
     // Before the first hand nobody has played, so everyone holds the new starting chips.
-    if (this.phase === 'waiting') for (const id of this.chips.keys()) this.chips.set(id, next.stack);
+    if (this.phase === 'waiting') {
+      for (const id of this.chips.keys()) this.chips.set(id, next.stack);
+      for (const line of this.ledger.values()) line.bought = next.stack;
+    }
     const cut = this.seated.filter(m => m.seat! >= next.seats);
     for (const m of cut) m.seat = null;
     for (const m of cut) m.seat = this.freeSeat();
@@ -136,7 +176,8 @@ export class Table {
     if (this.phase === 'playing') throw new RoomError('The game has already started');
     if (this.eligible.length < 2) throw new RoomError('Two seated players with chips are needed');
     this.phase = 'playing';
-    this.deal();
+    if (this.settings.casual) this.changed(); // the first hand waits for its blinds too
+    else this.deal();
   }
 
   act(id: string, action: PokerAction) {
@@ -166,19 +207,27 @@ export class Table {
     const now = this.chips.get(id);
     if (now === undefined || now >= this.settings.stack) throw new RoomError('You can buy back in once you have fewer chips than the start');
     this.chips.set(id, now + this.settings.stack);
+    this.ledger.get(id)!.bought += this.settings.stack;
     this.kick();
     this.changed();
+  }
+
+  /** Deals the next hand after `ms`, unless one is already on its way. */
+  private dealIn(ms: number) {
+    if (this.nextDeal) return;
+    this.nextDealAt = Date.now() + ms;
+    this.nextDeal = setTimeout(() => this.deal(), ms);
   }
 
   /** The next hand, if two or more can play. Otherwise the table waits for someone to sit, return or buy in. */
   private deal() {
     this.nextDeal = null;
-    const players = this.eligible.sort((a, b) => a.seat! - b.seat!);
-    if (players.length < 2) { this.changed(); return; }
-    // The button moves to the next player clockwise.
-    const after = (s: number) => players.find(m => m.seat! > s) ?? players[0]!;
-    const button = this.button === null ? players[0]!.seat! : after(this.button).seat!;
+    this.nextDealAt = null;
+    const next = this.upcoming();
+    if (!next) { this.changed(); return; }
+    const { players, button } = next;
     this.button = button;
+    this.blindsIn.clear();
     this.hand = new Hand({
       players: players.map(m => ({ id: m.id, seat: m.seat!, stack: this.chips.get(m.id)! })),
       button,
@@ -199,31 +248,86 @@ export class Table {
     this.clock = null;
     this.deadline = null;
     if (hand.over) {
+      if (this.last?.number !== this.handNumber) this.remember(hand);
+      for (const m of this.seated) if (m.standing) this.getUp(m);
       const runs = hand.result?.runs.length ?? 1;
-      if (!this.nextDeal) this.nextDeal = setTimeout(() => this.deal(), config.betweenHandsMs + (runs - 1) * 2000);
+      if (this.settings.casual) this.blindsIn.clear();
+      else this.dealIn(config.betweenHandsMs + (runs - 1) * 2000);
     } else this.startClock();
     this.changed();
   }
 
-  /** The clock for whoever is to act. Someone offline gets only a moment, so the table doesn't wait on them. */
+  /** A finished hand, kept to look back on until the next one finishes. */
+  private remember(hand: Hand) {
+    const result = hand.result!;
+    this.last = {
+      number: this.handNumber,
+      result,
+      boards: result.uncontested ? [hand.board] : result.runs.map(r => r.board),
+      players: hand.players.map(p => ({
+        id: p.id, seat: p.seat, cards: [...p.cards], folded: p.folded,
+        name: this.members.find(m => m.id === p.id)?.name ?? this.ledger.get(p.id)?.name ?? '',
+      })),
+    };
+  }
+
+  /**
+   * The clock for whoever is to act. Someone offline gets only a moment, so the table doesn't wait on them.
+   * A casual table puts no clock on anyone who is here.
+   */
   private startClock() {
     const hand = this.hand!;
     if (this.clock) clearTimeout(this.clock);
+    this.clock = null;
+    this.deadline = null;
     const seat = hand.street === 'runChoice' ? hand.chooserSeat() : hand.seatToAct();
     const offline = this.seated.find(m => m.seat === seat)?.socketId === null;
+    if (this.settings.casual && !offline) return;
     const ms = offline ? config.offlineActMs : hand.street === 'runChoice' ? config.runChoiceMs : config.actMs;
     this.deadline = Date.now() + ms;
     this.clock = setTimeout(() => { hand.timeout(); this.afterPlay(); }, ms);
   }
 
-  /** A paused table deals again soon after someone can play. */
+  /**
+   * Who the next hand goes to, and where its button and blinds fall: the button moves to the next player
+   * clockwise; heads-up the button posts the small blind. Null while fewer than two can play.
+   */
+  private upcoming() {
+    const players = this.eligible.sort((a, b) => a.seat! - b.seat!);
+    if (players.length < 2) return null;
+    const after = (s: number) => players.find(m => m.seat! > s) ?? players[0]!;
+    const button = this.button === null ? players[0]!.seat! : after(this.button).seat!;
+    const small = players.length === 2 ? players.find(m => m.seat === button)! : after(button);
+    const big = after(small.seat!);
+    return { players, button, small, big };
+  }
+
+  /** Between hands at a casual table, the next hand's blinds still to go in. Null when not waiting on them. */
+  private waitingBlinds() {
+    if (!this.settings.casual || this.phase !== 'playing' || (this.hand && !this.hand.over)) return null;
+    return this.upcoming();
+  }
+
+  /** At a casual table, a blind of the next hand says they are ready. When both blinds are in, it deals. */
+  postBlind(id: string) {
+    const member = this.member(id);
+    const next = this.waitingBlinds();
+    if (!next || (next.small !== member && next.big !== member)) throw new RoomError('That is not allowed now');
+    this.blindsIn.add(id);
+    if (this.blindsIn.has(next.small.id) && this.blindsIn.has(next.big.id)) this.deal();
+    else this.changed();
+  }
+
+  /** A paused table deals again soon after someone can play. A casual table waits for the blinds instead. */
   private kick() {
-    if (this.phase !== 'playing' || this.nextDeal || (this.hand && !this.hand.over)) return;
-    if (this.eligible.length >= 2) this.nextDeal = setTimeout(() => this.deal(), 1500);
+    if (this.settings.casual || this.phase !== 'playing' || this.nextDeal || (this.hand && !this.hand.over)) return;
+    if (this.eligible.length >= 2) this.dealIn(1500);
   }
 
   rename(id: string, name: string) {
-    this.member(id).name = name;
+    const member = this.member(id);
+    member.name = name;
+    this.note(member);
     this.changed();
   }
 
@@ -232,8 +336,7 @@ export class Table {
     if (!member || member.socketId !== socketId) return; // a newer tab took over
     member.socketId = null;
     this.updateHold(member);
-    const hand = this.hand;
-    if (hand && !hand.over && member.seat !== null && member.seat === (hand.street === 'runChoice' ? hand.chooserSeat() : hand.seatToAct())) this.startClock();
+    if (this.isActing(member)) this.startClock();
     this.changed();
   }
 
@@ -333,7 +436,44 @@ export class Table {
       yourStack: stack ?? null,
       you: mine && h ? h.options(me.seat!) : null,
       yourStraddle: me.straddle,
+      yourStandPending: me.standing,
+      nextDealMs: this.nextDealAt === null || this.eligible.length < 2 ? null : Math.max(0, this.nextDealAt - Date.now()),
       canRebuy: this.settings.rebuy && stack !== undefined && stack < this.settings.stack && !this.live(me),
+      scores: [...this.ledger].map(([pid, line]) => ({
+        name: this.members.find(m => m.id === pid)?.name ?? line.name,
+        chips: this.chips.get(pid) ?? 0,
+        bought: line.bought,
+        here: this.has(pid),
+        you: pid === id,
+      })).sort((a, b) => (b.chips - b.bought) - (a.chips - a.bought)),
+      lastHand: this.lastHandFor(id),
+      blinds: this.blindsView(),
+    };
+  }
+
+  private blindsView(): TableView['blinds'] {
+    const next = this.waitingBlinds();
+    if (!next) return null;
+    return {
+      small: next.small.seat!, big: next.big.seat!,
+      ready: [next.small, next.big].filter(m => this.blindsIn.has(m.id)).map(m => m.seat!),
+    };
+  }
+
+  /** The last finished hand as one person may see it: cards held to a showdown, and their own. */
+  private lastHandFor(id: string): LastHand | null {
+    const last = this.last;
+    if (!last) return null;
+    const { uncontested, runs, awards } = last.result;
+    return {
+      number: last.number,
+      boards: last.boards,
+      uncontested,
+      runs,
+      players: last.players.map(p => ({
+        seat: p.seat, name: p.name, folded: p.folded, won: awards.get(p.seat) ?? 0, you: p.id === id,
+        cards: p.id === id || (!uncontested && !p.folded) ? p.cards : null,
+      })),
     };
   }
 

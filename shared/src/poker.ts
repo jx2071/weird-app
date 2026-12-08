@@ -12,14 +12,16 @@ export interface TableSettings {
   multiRun: boolean;
   /** The player after the big blind may post double the big blind before the deal. */
   straddle: boolean;
+  /** A casual game: no clock on anyone's turn. */
+  casual: boolean;
 }
 
 export const SEAT_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
-export const STACKS = [500, 1000, 2000, 5000, 10000] as const;
-export const BIG_BLINDS = [10, 20, 50, 100, 200] as const;
+export const STACKS = [100, 200, 500, 1000, 2000, 5000, 10000] as const;
+export const BIG_BLINDS = [2, 4, 10, 20, 50, 100, 200] as const;
 /** The most times the board can be run after everyone is all-in. */
 export const MAX_RUNS = 3;
-export const DEFAULT_TABLE: TableSettings = { seats: 8, stack: 1000, bigBlind: 20, rebuy: true, multiRun: true, straddle: true };
+export const DEFAULT_TABLE: TableSettings = { seats: 8, stack: 200, bigBlind: 2, rebuy: true, multiRun: true, straddle: true, casual: false };
 
 /** Someone at the table. `key` is a public number; secret player IDs are never shared. */
 export interface TablePerson { key: number; name: string; connected: boolean; isHost: boolean }
@@ -75,6 +77,39 @@ export interface YourMove { toCall: number; canCheck: boolean; canRaise: boolean
 
 export type PokerAction = { type: 'fold' } | { type: 'check' } | { type: 'call' } | { type: 'raise'; to: number };
 
+/** One line of the scoreboard: everyone who has bought in at this table, including those who left. */
+export interface ScoreRow {
+  name: string;
+  /** Chips now, at the table or kept while away. */
+  chips: number;
+  /** Every buy-in added up: the first one and any buying back in. */
+  bought: number;
+  /** Still at the table. */
+  here: boolean;
+  you: boolean;
+}
+
+/** A player in the last finished hand, shown when they held their cards to the end, or when it is you. */
+export interface LastHandPlayer {
+  seat: number;
+  name: string;
+  /** Null when the cards were not shown: folded, or won without a showdown. */
+  cards: Card[] | null;
+  folded: boolean;
+  /** Chips collected from the pot. */
+  won: number;
+  you: boolean;
+}
+
+/** The last hand that finished, to look back on. */
+export interface LastHand {
+  number: number;
+  boards: Card[][];
+  uncontested: boolean;
+  runs: RunResult[];
+  players: LastHandPlayer[];
+}
+
 /** What one person is told about the table. */
 export interface TableView {
   game: 'holdem';
@@ -97,5 +132,13 @@ export interface TableView {
   you: YourMove | null;
   /** You will straddle when you are next after the big blind. */
   yourStraddle: boolean;
+  /** You asked to stand up and will once this hand ends. */
+  yourStandPending: boolean;
+  /** Milliseconds until the next hand is dealt, while one is coming. */
+  nextDealMs: number | null;
   canRebuy: boolean;
+  scores: ScoreRow[];
+  lastHand: LastHand | null;
+  /** At a casual table between hands: the next hand's blind seats, and which have put their blind in. */
+  blinds: { small: number; big: number; ready: number[] } | null;
 }

@@ -87,6 +87,8 @@ export interface ClientEvents {
   'table:runs': (times: number) => void;
   'table:straddle': (on: boolean) => void;
   'table:rebuy': () => void;
+  /** At a casual table, put in your blind for the next hand. */
+  'table:blind': () => void;
 }
 
 export interface ServerEvents {

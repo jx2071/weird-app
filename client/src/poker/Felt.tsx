@@ -59,6 +59,28 @@ function TurnRing({ ms }: { ms: number }) {
   );
 }
 
+/** Seconds to the next hand, counted down on this screen from what the server said. */
+function Countdown({ ms }: { ms: number }) {
+  const t = useText();
+  const [end] = useState(() => Date.now() + ms);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(timer);
+  }, []);
+  return <small className="paused next" role="timer">{t.nextHandIn(Math.max(1, Math.ceil((end - now) / 1000)))}</small>;
+}
+
+/** The winner's crown, set on top of the avatar. */
+function Crown() {
+  return (
+    <svg className="crown" viewBox="0 0 24 16" aria-hidden="true">
+      <path d="M2 14 L1 4 L7 8.5 L12 1 L17 8.5 L23 4 L22 14 Z" />
+      <circle cx="1" cy="4" r="1.6" /><circle cx="12" cy="1.4" r="1.6" /><circle cx="23" cy="4" r="1.6" />
+    </svg>
+  );
+}
+
 function SeatNote({ seat }: { seat: TableSeat }) {
   const t = useText();
   if (seat.won) return <span className="note won">+{t.chips(seat.won)}</span>;
@@ -66,6 +88,90 @@ function SeatNote({ seat }: { seat: TableSeat }) {
   if (seat.sittingOut) return <span className="note">{seat.stack === 0 ? t.broke : t.away}</span>;
   if (seat.isHost || !seat.connected) return <span className="note">{[seat.isHost && t.host, !seat.connected && t.disconnected].filter(Boolean).join(t.comma)}</span>;
   return null;
+}
+
+/** Where seat `i` of `n` puts its bet, on the wide table and on the upright one. Bets sit part of the way in. */
+const betPoints = (i: number, n: number): [Point, Point] => [towards(railPoint(WIDE, i / n), 0.42), towards(railPoint(TALL, i / n), 0.5)];
+
+/** A bet on its way into the pot: where it starts (percent of the felt) and how far it goes, in the layout on screen. */
+interface Sweep { seat: number; amount: number; from: Point; by: Point }
+
+/**
+ * When a betting round ends, the bets in front of the seats slide into the pot. Bets that vanish
+ * between two updates of one hand are swept from where they lay to where the pot reads.
+ */
+function useSweep(table: TableView, felt: React.RefObject<HTMLDivElement | null>, pot: React.RefObject<HTMLSpanElement | null>) {
+  const [sweep, setSweep] = useState<{ id: number; chips: Sweep[] } | null>(null);
+  const before = useRef<{ hand: number; bets: number[] } | null>(null);
+  const n = table.seats.length;
+  const bets = table.seats.map(s => s?.bet ?? 0);
+  const key = `${table.hand?.number}:${bets.join(',')}`;
+  useEffect(() => {
+    const hand = table.hand?.number ?? -1;
+    const last = before.current;
+    before.current = { hand, bets };
+    if (!last || last.hand !== hand || !felt.current) return;
+    const box = felt.current.getBoundingClientRect();
+    if (!box.width) return;
+    const to = potPoint(felt.current, pot.current);
+    const upright = box.height > box.width;
+    const chips = last.bets.flatMap((amount, seat) => {
+      if (amount <= 0 || bets[seat]! > 0) return [];
+      const from = betPoints(seat, n)[upright ? 1 : 0];
+      return [{ seat, amount, from, by: [to[0] - from[0], to[1] - from[1]] as Point }];
+    });
+    if (!chips.length) return;
+    const id = Date.now();
+    setSweep({ id, chips });
+    const timer = setTimeout(() => setSweep(now => (now?.id === id ? null : now)), 700);
+    return () => clearTimeout(timer);
+    // The key covers the bets and the hand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return sweep;
+}
+
+/** Where the pot reads, as percentages of the felt; the middle when it is not showing. */
+function potPoint(felt: HTMLDivElement, pot: HTMLSpanElement | null): Point {
+  const box = felt.getBoundingClientRect();
+  if (!pot || !box.width) return [50, 50];
+  const mark = pot.getBoundingClientRect();
+  return [((mark.left + mark.width / 2 - box.left) / box.width) * 100, ((mark.top + mark.height / 2 - box.top) / box.height) * 100];
+}
+
+/**
+ * When a hand is won, chips leave the pot for each winner: one stack each, as a sign of who took it,
+ * after the last bets have gone in.
+ */
+function useAward(table: TableView, felt: React.RefObject<HTMLDivElement | null>, pot: React.RefObject<HTMLSpanElement | null>) {
+  const [award, setAward] = useState<{ id: number; chips: Sweep[] } | null>(null);
+  const before = useRef<string | null>(null);
+  const n = table.seats.length;
+  const key = `${table.hand?.number}:${table.hand?.result ? 'won' : 'on'}`;
+  useEffect(() => {
+    const last = before.current;
+    before.current = key;
+    if (!last || !key.endsWith('won') || last === key || !felt.current) return;
+    const box = felt.current.getBoundingClientRect();
+    const from = potPoint(felt.current, pot.current), upright = box.height > box.width;
+    const seatsOnScreen = felt.current.querySelectorAll<HTMLElement>('.pseat');
+    const chips = table.seats.flatMap((seat, i) => {
+      if (!seat?.won) return [];
+      // Lands on the winner's avatar as it is on screen; the seat's place on the rail if that can't be found.
+      const avatar = seatsOnScreen[i]?.querySelector('.avatar')?.getBoundingClientRect();
+      const to: Point = avatar
+        ? [((avatar.left + avatar.width / 2 - box.left) / box.width) * 100, ((avatar.top + avatar.height / 2 - box.top) / box.height) * 100]
+        : railPoint(upright ? TALL : WIDE, i / n);
+      return [{ seat: i, amount: seat.won, from, by: [to[0] - from[0], to[1] - from[1]] as Point }];
+    });
+    if (!chips.length) return;
+    const id = Date.now();
+    setAward({ id, chips });
+    const timer = setTimeout(() => setAward(now => (now?.id === id ? null : now)), 1800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return award;
 }
 
 /** Timings of the deal, in ms. FLY matches the flight in the CSS. */
@@ -96,6 +202,23 @@ export function Felt({ table }: { table: TableView }) {
   // Changes whenever anyone puts chips in, so a turn that comes round again restarts its clock.
   const inPlay = table.seats.reduce((sum, s) => sum + (s?.bet ?? 0), 0);
   const seen = useSeen(hand);
+  const feltRef = useRef<HTMLDivElement>(null), potRef = useRef<HTMLSpanElement>(null);
+  const sweep = useSweep(table, feltRef, potRef);
+  // Who takes the crown: the biggest winner, or both when the pot was shared evenly (an odd chip aside).
+  const top = hand?.result ? Math.max(0, ...table.seats.map(s => s?.won ?? 0)) : 0;
+  const crowned = top > 0 ? table.seats.flatMap((s, i) => (s?.won && top - s.won <= Math.max(1, top * 0.01) ? [i] : [])) : [];
+  // Each seat and name stays on one line, so a long result only wraps between them.
+  const named = (i: number) => <span key={i} className="who">{t.seatName(i + 1, table.seats[i]?.name ?? '')}</span>;
+  const total = crowned.reduce((sum, i) => sum + (table.seats[i]?.won ?? 0), 0);
+  const [before, after] = (crowned.length > 1 ? t.splitPot('\u0000', total) : t.winsPot('\u0000', top)).split('\u0000');
+  const winLine = <>{before}{crowned.flatMap((i, k) => (k ? [t.splitJoin, named(i)] : [named(i)]))}{after}</>;
+  const award = useAward(table, feltRef, potRef);
+  // Whose move it is, said in the middle for everyone: to act, or to choose how many runs.
+  const actor = hand && !hand.result ? hand.runChooser ?? hand.toAct : null;
+  const actorName = actor === null ? '' : t.seatName(actor + 1, table.seats[actor]?.name ?? '');
+  const actingLine = actor === null ? '' : actor === table.yourSeat ? t.yourAction : hand?.runChooser != null ? t.choosingRuns(actorName) : t.toActLine(actorName);
+  const blinds = table.blinds;
+  const waitingOn = blinds && [blinds.small, blinds.big].filter(s => !blinds.ready.includes(s)).map(s => table.seats[s]?.name).join(t.and);
   // Hole cards go out one at a time, starting left of the button, twice round.
   const dealtTo = hand ? table.seats.map((s, i) => (s?.inHand ? i : -1)).filter(i => i >= 0) : [];
   const fromButton = hand ? [...dealtTo.filter(i => i > hand.button), ...dealtTo.filter(i => i <= hand.button)] : [];
@@ -115,10 +238,14 @@ export function Felt({ table }: { table: TableView }) {
       : { fly: start + (i - from) * BOARD_GAP, turn: start + (count - 1) * BOARD_GAP + FLY + SETTLE + (i - from) * 70 };
   });
   return (
-    <div className={hand ? 'felt live' : 'felt'}>
+    <div ref={feltRef} className={hand ? 'felt live' : 'felt'}>
       <div className="baize">
         {hand ? <>
-          <span className="pot">{t.pot(hand.pot + inPlay)}</span>
+          {crowned.length
+            ? <span ref={potRef} className="pot winline" role="status">{winLine}</span>
+            : many && table.nextDealMs !== null
+              ? <Countdown key={hand.number} ms={table.nextDealMs} />
+              : <span ref={potRef} className="pot">{t.pot(hand.pot + inPlay)}</span>}
           {boards.map((board, r) => (
             <div key={r} className={many ? 'cards many' : 'cards'}>
               {many && <small>{t.runN(r + 1)}</small>}
@@ -128,10 +255,14 @@ export function Felt({ table }: { table: TableView }) {
             </div>
           ))}
           {table.paused && !many && <small className="paused">{t.paused}</small>}
+          {waitingOn && !many && <small className="paused">{t.waitBlinds(waitingOn)}</small>}
+          {actingLine && !many && <small className="turnline" role="status">{actingLine}</small>}
+          {!many && table.nextDealMs !== null && <Countdown key={hand.number} ms={table.nextDealMs} />}
         </> : <>
           <span className="brand-mark" lang="zh-Hant">{BRAND.holdem}</span>
           <small>{t.blindsLabel} {t.blinds(table.settings.bigBlind)}</small>
-          {table.paused && !many && <small className="paused">{t.paused}</small>}
+          {table.paused && <small className="paused">{t.paused}</small>}
+          {waitingOn && <small className="paused">{t.waitBlinds(waitingOn)}</small>}
         </>}
       </div>
       <ol>
@@ -139,7 +270,7 @@ export function Felt({ table }: { table: TableView }) {
           const wide = railPoint(WIDE, i / n), tall = railPoint(TALL, i / n);
           const mine = i === table.yourSeat;
           const acting = hand?.toAct === i || hand?.runChooser === i;
-          const classes = ['pseat', !seat && 'empty', mine && 'mine', acting && 'acting', seat?.folded && 'folded', seat?.won && 'winner', seat?.sittingOut && 'out', wide[0] > 52 && 'east', tall[0] > 52 && 'meast'].filter(Boolean).join(' ');
+          const classes = ['pseat', !seat && 'empty', mine && 'mine', acting && 'acting', acting && hand?.msLeft == null && 'untimed', seat?.folded && 'folded', seat?.won && 'winner', crowned.includes(i) && 'crowned', seat?.sittingOut && 'out', wide[0] > 52 && 'east', tall[0] > 52 && 'meast'].filter(Boolean).join(' ');
           return (
             <li key={i} style={place(wide, tall)} className={classes} aria-label={t.seatN(i + 1)}>
               {seat ? <>
@@ -148,6 +279,7 @@ export function Felt({ table }: { table: TableView }) {
                   {acting && hand?.msLeft != null && <TurnRing key={`${hand.number}-${hand.street}-${hand.toAct}-${hand.runChooser}-${inPlay}`} ms={hand.msLeft} />}
                   {[...seat.name][0]}<i>{i + 1}</i>
                   {hand?.button === i && <em title={t.dealer}>D</em>}
+                  {crowned.includes(i) && <Crown />}
                 </span>
                 <b>{seat.name}{mine && t.you}</b>
                 <span className="stack">{t.chips(seat.stack)}</span>
@@ -162,8 +294,20 @@ export function Felt({ table }: { table: TableView }) {
           );
         })}
       </ol>
-      {table.seats.map((seat, i) => seat && seat.bet > 0 && (
-        <span key={i} className="bet" style={place(towards(railPoint(WIDE, i / n), 0.42), towards(railPoint(TALL, i / n), 0.5))}>{t.chips(seat.bet)}</span>
+      {table.seats.map((seat, i) => {
+        if (!seat || seat.bet <= 0) return null;
+        const [wide, tall] = betPoints(i, n), [seatW, seatT] = [railPoint(WIDE, i / n), railPoint(TALL, i / n)];
+        // Keyed by the amount, so each new bet or raise slides out from the seat again.
+        const from = { '--sx': seatW[0] - wide[0], '--sy': seatW[1] - wide[1], '--msx': seatT[0] - tall[0], '--msy': seatT[1] - tall[1] } as CSSProperties;
+        return <span key={`${i}-${seat.bet}`} className="bet placed" style={{ ...place(wide, tall), ...from }}>{t.chips(seat.bet)}</span>;
+      })}
+      {award?.chips.map(c => (
+        <span key={`${award.id}-${c.seat}`} className="bet awarded" aria-hidden="true"
+          style={{ left: `${c.from[0]}%`, top: `${c.from[1]}%`, '--tx': c.by[0], '--ty': c.by[1] } as CSSProperties}>{t.chips(c.amount)}</span>
+      ))}
+      {sweep?.chips.map(c => (
+        <span key={`${sweep.id}-${c.seat}`} className="bet swept" aria-hidden="true"
+          style={{ left: `${c.from[0]}%`, top: `${c.from[1]}%`, '--tx': c.by[0], '--ty': c.by[1] } as CSSProperties}>{t.chips(c.amount)}</span>
       ))}
     </div>
   );
