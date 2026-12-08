@@ -47,6 +47,8 @@ label input { width: 100%; }
 .show h2 { font-size: 72px; line-height: 1.02; font-weight: 500; letter-spacing: -.03em; }
 :lang(zh-Hant) .show h2 { font-weight: 700; letter-spacing: 0; line-height: 1.15; }
 .show a { margin-top: 8px; text-decoration: none; }
+/* A game that is not playable yet says so, quietly, where its Play button will go. */
+.show .soon { margin-top: 8px; min-height: 48px; display: flex; align-items: center; padding: 0 20px; border: 1px dashed var(--line-strong); border-radius: 999px; font-size: 15px; font-weight: 500; color: var(--text-2); }
 .show:first-child .reveal { animation: rise .5s var(--ease) both; }
 .show:first-child .reveal:nth-child(2) { animation-delay: .06s; }
 .show:first-child .reveal:nth-child(3) { animation-delay: .12s; }

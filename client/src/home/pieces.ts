@@ -88,3 +88,159 @@ export const chessPiece: PieceBuilder = () => {
   holder.add(group);
   return holder;
 };
+
+const SEAL = '#b3261e', INK = '#1d212b', CARD = '#f7f2e6';
+
+/** A heart or a spade one unit tall, centred on (0, 0), y down. Drawn as paths so no font turns them into emoji. */
+function suit(g: CanvasRenderingContext2D, kind: 'heart' | 'spade', x: number, y: number, size: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size, size);
+  g.beginPath();
+  if (kind === 'heart') {
+    g.moveTo(0, 0.42);
+    g.bezierCurveTo(-0.06, 0.34, -0.5, 0.08, -0.5, -0.16);
+    g.bezierCurveTo(-0.5, -0.44, -0.12, -0.5, 0, -0.24);
+    g.bezierCurveTo(0.12, -0.5, 0.5, -0.44, 0.5, -0.16);
+    g.bezierCurveTo(0.5, 0.08, 0.06, 0.34, 0, 0.42);
+  } else {
+    g.moveTo(0, -0.5);
+    g.bezierCurveTo(-0.06, -0.4, -0.5, -0.14, -0.5, 0.1);
+    g.bezierCurveTo(-0.5, 0.34, -0.18, 0.38, -0.05, 0.2);
+    g.lineTo(-0.16, 0.5);
+    g.lineTo(0.16, 0.5);
+    g.lineTo(0.05, 0.2);
+    g.bezierCurveTo(0.18, 0.38, 0.5, 0.34, 0.5, 0.1);
+    g.bezierCurveTo(0.5, -0.14, 0.06, -0.4, 0, -0.5);
+  }
+  g.fill();
+  g.restore();
+}
+
+function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  draw(canvas.getContext('2d')!);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** An ace's face: the index in two corners and one large suit in the middle. */
+const aceFace = (kind: 'heart' | 'spade') => canvasTexture(500, 700, g => {
+  const color = kind === 'heart' ? SEAL : INK;
+  g.fillStyle = CARD;
+  g.fillRect(0, 0, 500, 700);
+  g.fillStyle = color;
+  for (const corner of [0, 1]) {
+    g.save();
+    if (corner) { g.translate(500, 700); g.rotate(Math.PI); }
+    g.font = "600 84px Georgia, 'Times New Roman', serif";
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    g.fillText('A', 62, 104);
+    suit(g, kind, 62, 150, 52);
+    g.restore();
+  }
+  suit(g, kind, 250, 350, 230);
+});
+
+/** The back: jade, with a fine lattice inside a cream border. */
+const cardBack = () => canvasTexture(500, 700, g => {
+  g.fillStyle = CARD;
+  g.fillRect(0, 0, 500, 700);
+  g.fillStyle = '#3f7a64';
+  g.fillRect(34, 34, 432, 632);
+  g.strokeStyle = 'rgb(247 242 230 / .35)';
+  g.lineWidth = 3;
+  for (let d = -700; d < 1200; d += 36) {
+    g.beginPath(); g.moveTo(34 + d, 34); g.lineTo(34 + d + 632, 666); g.stroke();
+    g.beginPath(); g.moveTo(34 + d, 666); g.lineTo(34 + d + 632, 34); g.stroke();
+  }
+  g.strokeStyle = CARD;
+  g.lineWidth = 6;
+  g.strokeRect(52, 52, 396, 596);
+});
+
+/** A rounded rectangle centred on the origin. */
+function cardShape(w: number, h: number, r: number) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + r, -h / 2);
+  s.lineTo(w / 2 - r, -h / 2);
+  s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+  s.lineTo(w / 2, h / 2 - r);
+  s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+  s.lineTo(-w / 2 + r, h / 2);
+  s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+  s.lineTo(-w / 2, -h / 2 + r);
+  s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+  return s;
+}
+
+/** A playing card: a thin cream body, a face in front and a back behind. */
+function card(kind: 'heart' | 'spade') {
+  const w = 1.25, h = 1.75, depth = 0.016;
+  const shape = cardShape(w, h, 0.09);
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 }),
+    new THREE.MeshPhysicalMaterial({ color: CARD, roughness: 0.5 })).translateZ(-depth / 2));
+  for (const [map, z] of [[aceFace(kind), 1], [cardBack(), -1]] as const) {
+    const geometry = new THREE.ShapeGeometry(shape, 8);
+    // Stretch the shape's own coordinates over the picture, 0 to 1 each way.
+    const pos = geometry.attributes.position!, uv = geometry.attributes.uv!;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, z === 1 ? pos.getX(i) / w + 0.5 : 0.5 - pos.getX(i) / w, pos.getY(i) / h + 0.5);
+    const face = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ map, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25 }));
+    face.position.z = z * (depth / 2 + 0.001);
+    if (z === -1) face.rotation.y = Math.PI;
+    group.add(face);
+  }
+  return group;
+}
+
+/** A clay chip: vermilion with cream inserts round its edge and a cream ring on each face. */
+function chip() {
+  const edge = canvasTexture(512, 32, g => {
+    g.fillStyle = SEAL;
+    g.fillRect(0, 0, 512, 32);
+    g.fillStyle = CARD;
+    for (let i = 0; i < 8; i++) g.fillRect(i * 64 + 20, 0, 24, 32);
+  });
+  const top = canvasTexture(256, 256, g => {
+    g.fillStyle = SEAL;
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = CARD;
+    g.lineWidth = 10;
+    g.setLineDash([22, 18]);
+    g.beginPath(); g.arc(128, 128, 96, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    g.lineWidth = 4;
+    g.beginPath(); g.arc(128, 128, 70, 0, Math.PI * 2); g.stroke();
+  });
+  const sheen = { roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.4 };
+  const faceMaterial = new THREE.MeshPhysicalMaterial({ map: top, ...sheen });
+  return new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.11, 64),
+    [new THREE.MeshPhysicalMaterial({ map: edge, ...sheen }), faceMaterial, faceMaterial]);
+}
+
+/** Texas Hold'em: a pair of aces, fanned, with a short stack of chips in front. */
+export const pokerPiece: PieceBuilder = () => {
+  const group = new THREE.Group();
+  for (const [kind, side] of [['spade', -1], ['heart', 1]] as const) {
+    const c = card(kind);
+    c.position.set(side * 0.46, 0.12, side * 0.03);
+    c.rotation.z = -side * 0.22;
+    group.add(c);
+  }
+  for (let i = 0; i < 3; i++) {
+    const c = chip();
+    c.position.set(0.72 + (i % 2) * 0.03, -0.95 + i * 0.115, 0.55);
+    c.rotation.y = i * 0.7;
+    group.add(c);
+  }
+  const holder = new THREE.Group();
+  holder.add(group);
+  holder.scale.setScalar(1);
+  return holder;
+};

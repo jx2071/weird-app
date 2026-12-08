@@ -3,8 +3,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { PieceBuilder } from './pieces.ts';
 
 export interface Stage {
-  /** Each piece's outer group, which the scroll timeline moves. Its child turns slowly on its own. */
-  pieces: THREE.Object3D[];
+  /**
+   * Each piece in three nested layers, so no two animations ever drive the same value:
+   * `leave` carries it out of view, `arrive` brings it in, and `spinner` turns slowly on its own.
+   */
+  pieces: { leave: THREE.Object3D; arrive: THREE.Object3D; spinner: THREE.Object3D }[];
   /** How far above or below the middle a piece must go to be fully out of view. */
   offscreen: () => number;
   dispose: () => void;
@@ -33,15 +36,13 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
   camera.position.set(0, 0.3, 9);
   camera.lookAt(0, 0, 0);
 
-  const spinners: THREE.Object3D[] = [];
   const pieces = builders.map((build, i) => {
-    const outer = new THREE.Group();
-    const spinner = build();
-    outer.add(spinner);
-    spinners.push(spinner);
-    outer.visible = i === 0;
-    scene.add(outer);
-    return outer;
+    const leave = new THREE.Group(), arrive = new THREE.Group(), spinner = build();
+    leave.add(arrive);
+    arrive.add(spinner);
+    leave.visible = i === 0;
+    scene.add(leave);
+    return { leave, arrive, spinner };
   });
 
   /** How far below the middle of the stage the pieces sit, as a share of its height. Phones keep the text above them. */
@@ -73,11 +74,10 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
   renderer.setAnimationLoop(() => {
     const dt = clock.getDelta();
     if (!visible) return;
-    for (const [i, s] of spinners.entries()) {
+    for (const { leave, arrive, spinner } of pieces) {
       // Only pieces in view are drawn. A slow turn keeps them alive while the page is still.
-      const outer = pieces[i]!;
-      outer.visible = Math.abs(outer.position.y) < offscreen();
-      if (!still) s.rotation.y += dt * 0.35;
+      leave.visible = Math.abs(leave.position.y + arrive.position.y + spinner.position.y) < offscreen();
+      if (!still) spinner.rotation.y += dt * 0.35;
     }
     renderer.render(scene, camera);
   });

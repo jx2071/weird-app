@@ -1,17 +1,22 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { ArrowDown, ArrowRight } from 'lucide-react';
-import type { GameId } from '@xiangqi/shared';
+import { GAMES, type GameId } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { text, useText } from '../lib/i18n.ts';
 import { GAME_PATH } from '../lib/paths.ts';
 import { mainGlass } from '../ui/glass.ts';
 
+/** Games on the home page that cannot be played yet. Each one becomes a GameId once it can. */
+type Upcoming = 'holdem';
+type ShowId = GameId | Upcoming;
+const playable = (id: ShowId): id is GameId => (GAMES as readonly string[]).includes(id);
+
 /**
  * The games on the home page, in scroll order. Each gets a section on the left and a 3D piece on the right.
  * A new game adds an entry here and a builder in pieces.ts.
  */
-export const SHOWCASE: GameId[] = ['xiangqi', 'chess'];
+export const SHOWCASE: ShowId[] = ['xiangqi', 'chess', 'holdem'];
 
 /**
  * Left: one screen per game, with its name and a Play button. Right: a sticky 3D stage.
@@ -27,34 +32,37 @@ export function Showcase() {
     let cancelled = false;
     // three.js and GSAP load after the text is on screen, and only on this page.
     void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), import('./stage.ts'), import('./pieces.ts')])
-      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece }]) => {
+      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece }]) => {
         if (cancelled || !root.current || !stageHost.current) return;
         gsap.registerPlugin(ScrollTrigger);
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const builders = { xiangqi: xiangqiPiece, chess: chessPiece } satisfies Record<GameId, unknown>;
+        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece } satisfies Record<ShowId, unknown>;
         const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still);
         const sections = [...root.current.querySelectorAll<HTMLElement>('.show')];
 
         const ctx = gsap.context(() => {
           const far = stage.offscreen();
           const turn = (i: number) => (i % 2 ? 0.6 : -0.5);
-          stage.pieces.forEach((piece, i) => {
-            piece.position.y = i === 0 ? 0 : -far;
-            piece.rotation.set(0.12, turn(i), 0);
+          stage.pieces.forEach(({ leave, arrive }, i) => {
+            leave.rotation.set(0.12, turn(i), 0);
+            arrive.position.y = i === 0 ? 0 : -far;
+            arrive.rotation.x = i === 0 ? 0 : 0.58;
           });
-          // The first piece rises in on load. This moves its inner group, which scrolling never touches.
-          if (!still) gsap.from(stage.pieces[0]!.children[0]!.position, { y: -far, duration: 1.2, ease: 'power3.out' });
+          // The first piece rises in on load, if the page opens at the top. This moves its spinner, which scrolling
+          // never touches. Once the page scrolls on to the next game it jumps to its end, or the two motions would add up.
+          const intro = !still && scrollY < 8 ? gsap.from(stage.pieces[0]!.spinner.position, { y: -far, duration: 1.2, ease: 'power3.out' }) : null;
 
           // Between game k and k+1: while section k+1 scrolls up to the top, piece k rises out and piece k+1 rises in.
-          // Every tween gives both ends, so scrolling back and forth always lands in the same place.
+          // Every tween gives both ends, and a piece's leaving and arriving move different layers,
+          // so scrolling back and forth, however far at once, always lands in the same place.
           for (let k = 0; k + 1 < stage.pieces.length; k++) {
-            const out = stage.pieces[k]!, into = stage.pieces[k + 1]!;
-            gsap.timeline({ scrollTrigger: { trigger: sections[k + 1], start: 'top bottom', end: 'top top', scrub: 0.8 } })
+            const out = stage.pieces[k]!.leave, into = stage.pieces[k + 1]!.arrive;
+            gsap.timeline({ scrollTrigger: { trigger: sections[k + 1], start: 'top bottom', end: 'top top', scrub: 0.8, onEnter: () => intro?.progress(1) } })
               // The old piece is mostly gone before the new one reaches the middle, so they barely overlap.
               .fromTo(out.position, { y: 0 }, { y: far, ease: 'power2.in', duration: 0.65, immediateRender: false }, 0)
               .fromTo(out.rotation, { x: 0.12, y: turn(k) }, { x: -0.6, y: turn(k) + 1.2, ease: 'none', duration: 0.65, immediateRender: false }, 0)
               .fromTo(into.position, { y: -far }, { y: 0, ease: 'power2.out', duration: 0.65, immediateRender: false }, 0.35)
-              .fromTo(into.rotation, { x: 0.7 }, { x: 0.12, ease: 'power2.out', duration: 0.65, immediateRender: false }, 0.35);
+              .fromTo(into.rotation, { x: 0.58 }, { x: 0, ease: 'power2.out', duration: 0.65, immediateRender: false }, 0.35);
           }
           // Each section's words arrive as it comes into view.
           for (const s of sections.slice(1)) {
@@ -74,16 +82,18 @@ export function Showcase() {
       <div className="stage3d" ref={stageHost} aria-hidden="true" />
       <div className="shows">
         {SHOWCASE.map((game, i) => {
-          const g = text(game);
+          const title = playable(game) ? text(game).title : t[game];
           return (
             <section key={game} className="show" aria-labelledby={`show-${game}`}>
               <p className="reveal count">{String(i + 1).padStart(2, '0')} / {String(SHOWCASE.length).padStart(2, '0')}</p>
-              <h2 className="reveal" id={`show-${game}`}>{g.title}</h2>
-              <div className="reveal">
-                <GlassButton asChild material="tinted" size="lg" className={mainGlass} icon={<ArrowRight />}>
-                  <Link to={GAME_PATH[game]}>{t.play}</Link>
-                </GlassButton>
-              </div>
+              <h2 className="reveal" id={`show-${game}`}>{title}</h2>
+              {playable(game) ? (
+                <div className="reveal">
+                  <GlassButton asChild material="tinted" size="lg" className={mainGlass} icon={<ArrowRight />}>
+                    <Link to={GAME_PATH[game]}>{t.play}</Link>
+                  </GlassButton>
+                </div>
+              ) : <p className="reveal soon">{t.soon}</p>}
               {i === 0 && <p className="more"><ArrowDown aria-hidden="true" />{t.scrollMore}</p>}
             </section>
           );

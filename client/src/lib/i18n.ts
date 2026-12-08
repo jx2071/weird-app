@@ -51,7 +51,7 @@ const en = {
   undoAllowed: 'Undo allowed, move taken back', undoDeclined: 'Undo declined',
   board: 'Chinese chess board', piece: (s: Side, p: PieceType) => `${enSide(s)} ${enPiece[p]}`, emptyPoint: 'empty point',
   chessPiece: (s: Side, p: ChessType) => `${enSide(s)} ${enChessPiece[p]}`, emptySquare: 'empty square', promoteTitle: 'Promote to', promoteTo: (p: ChessType) => enChessPiece[p].replace(/^./, c => c.toUpperCase()),
-  lobbyTitle: (game: string) => `${game} with a friend`, games: 'Games', play: 'Play', scrollMore: 'Scroll for more games',
+  lobbyTitle: (game: string) => `${game} with a friend`, games: 'Games', play: 'Play', scrollMore: 'Scroll for more games', holdem: "Texas Hold'em", soon: 'Coming soon',
   point: (what: string, at: string) => `${what}, ${at}`, capture: ', capture', moveHere: ', move here',
   server: (m: Message): string => m,
 };
@@ -89,7 +89,7 @@ const zh: Text = {
   undoAllowed: '同意悔棋，已收回一步', undoDeclined: '悔棋被拒絕',
   board: '象棋棋盤', piece: (s, p) => `${zhSide(s)}${zhPiece[s][p]}`, emptyPoint: '空點',
   chessPiece: (s, p) => `${zhSide(s)}${zhChessPiece[p]}`, emptySquare: '空格', promoteTitle: '升變為', promoteTo: p => zhChessPiece[p],
-  lobbyTitle: game => `與朋友下${game}`, games: '遊戲', play: '開始', scrollMore: '往下看更多遊戲',
+  lobbyTitle: game => `與朋友下${game}`, games: '遊戲', play: '開始', scrollMore: '往下看更多遊戲', holdem: '德州撲克', soon: '即將推出',
   point: (what, at) => `${what}，${at}`, capture: '，可吃', moveHere: '，可走',
   server: m => MESSAGES[m] ?? m,
 };
