@@ -79,7 +79,6 @@ export function Showcase() {
             <section key={game} className="show" aria-labelledby={`show-${game}`}>
               <p className="reveal count">{String(i + 1).padStart(2, '0')} / {String(SHOWCASE.length).padStart(2, '0')}</p>
               <h2 className="reveal" id={`show-${game}`}>{g.title}</h2>
-              <p className="reveal note">{g.pitch}</p>
               <div className="reveal">
                 <GlassButton asChild material="tinted" size="lg" className={mainGlass} icon={<ArrowRight />}>
                   <Link to={GAME_PATH[game]}>{t.play}</Link>
