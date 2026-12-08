@@ -1,9 +1,9 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { TableSeat, TableView } from '@xiangqi/shared';
 import { BRAND } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
-import { PlayingCard } from './PlayingCard.tsx';
+import { FlipCard, type Deal } from './PlayingCard.tsx';
 
 type Point = [number, number];
 
@@ -46,7 +46,8 @@ function railPoint([w, h]: readonly [number, number], at: number): Point {
 /** Part of the way from a seat towards the middle, where its bet sits. */
 const towards = ([x, y]: Point, t: number): Point => [x + (50 - x) * t, y + (50 - y) * t];
 const place = (wide: Point, tall: Point) =>
-  ({ '--x': `${wide[0]}%`, '--y': `${wide[1]}%`, '--mx': `${tall[0]}%`, '--my': `${tall[1]}%` }) as CSSProperties;
+  ({ '--x': `${wide[0]}%`, '--y': `${wide[1]}%`, '--mx': `${tall[0]}%`, '--my': `${tall[1]}%`,
+    '--ux': wide[0], '--uy': wide[1], '--umx': tall[0], '--umy': tall[1] }) as CSSProperties;
 
 /** A ring round the avatar that runs down while the seat is to act. Its time is fixed when the turn starts. */
 function TurnRing({ ms }: { ms: number }) {
@@ -67,6 +68,24 @@ function SeatNote({ seat }: { seat: TableSeat }) {
   return null;
 }
 
+/** Timings of the deal, in ms. FLY matches the flight in the CSS. */
+const FLY = 380, HOLE_GAP = 90, BOARD_GAP = 110, RUN_GAP = 600, SETTLE = 140;
+
+/**
+ * What this page has already shown of the hand, so only cards that arrive while it watches are dealt:
+ * opening a table mid-hand shows the cards where they lie.
+ */
+function useSeen(hand: TableView['hand']) {
+  const seen = useRef<{ number: number; watched: boolean; lengths: number[] } | null>(null);
+  const boards = hand?.boards ?? [];
+  // The first look: a hand already under way stays as it lies. Any hand after that is dealt in front of you.
+  if (!seen.current) seen.current = hand ? { number: hand.number, watched: false, lengths: boards.map(b => b.length) } : { number: -1, watched: true, lengths: [] };
+  else if (hand && seen.current.number !== hand.number) seen.current = { number: hand.number, watched: true, lengths: [] };
+  const before = { watched: seen.current?.watched ?? false, lengths: seen.current?.lengths ?? [] };
+  useEffect(() => { if (hand && seen.current) seen.current.lengths = boards.map(b => b.length); });
+  return before;
+}
+
 /** The seats round the felt, numbered from 1 at the bottom and clockwise from there, the order the deal goes. */
 export function Felt({ table }: { table: TableView }) {
   const t = useText();
@@ -76,6 +95,25 @@ export function Felt({ table }: { table: TableView }) {
   const many = boards.length > 1;
   // Changes whenever anyone puts chips in, so a turn that comes round again restarts its clock.
   const inPlay = table.seats.reduce((sum, s) => sum + (s?.bet ?? 0), 0);
+  const seen = useSeen(hand);
+  // Hole cards go out one at a time, starting left of the button, twice round.
+  const dealtTo = hand ? table.seats.map((s, i) => (s?.inHand ? i : -1)).filter(i => i >= 0) : [];
+  const fromButton = hand ? [...dealtTo.filter(i => i > hand.button), ...dealtTo.filter(i => i <= hand.button)] : [];
+  const holeDeal = (seat: number, k: number): Deal | null => {
+    if (!seen.watched) return null;
+    const order = fromButton.indexOf(seat), count = fromButton.length;
+    return { fly: (k * count + order) * HOLE_GAP, turn: (2 * count - 1) * HOLE_GAP + FLY + SETTLE };
+  };
+  // Cards new to a board leave the deck one after another, then turn over together, the flop left to right.
+  let newRuns = 0;
+  const boardDeals = boards.map((board, r) => {
+    // Extra runs share the cards already out on the first board, so only what follows is dealt.
+    const from = Math.min(board.length, Math.max(seen.lengths[r] ?? 0, r > 0 ? seen.lengths[0] ?? 0 : 0));
+    const count = board.length - from;
+    const start = count > 0 ? newRuns++ * RUN_GAP : 0;
+    return (i: number): Deal | null => i < from ? null
+      : { fly: start + (i - from) * BOARD_GAP, turn: start + (count - 1) * BOARD_GAP + FLY + SETTLE + (i - from) * 70 };
+  });
   return (
     <div className={hand ? 'felt live' : 'felt'}>
       <div className="baize">
@@ -84,7 +122,9 @@ export function Felt({ table }: { table: TableView }) {
           {boards.map((board, r) => (
             <div key={r} className={many ? 'cards many' : 'cards'}>
               {many && <small>{t.runN(r + 1)}</small>}
-              {Array.from({ length: 5 }, (_, i) => (board[i] ? <PlayingCard key={i} card={board[i]!} size={many ? 'sm' : 'md'} /> : <span key={i} className={`slot ${many ? 'sm' : 'md'}`} />))}
+              {Array.from({ length: 5 }, (_, i) => (board[i]
+                ? <FlipCard key={`${hand.number}-${i}`} card={board[i]!} size={many ? 'sm' : 'md'} deal={boardDeals[r]!(i)} style={{ '--from': i } as CSSProperties} />
+                : <span key={i} className={`slot ${many ? 'sm' : 'md'}`} />))}
             </div>
           ))}
           {table.paused && !many && <small className="paused">{t.paused}</small>}
@@ -103,7 +143,7 @@ export function Felt({ table }: { table: TableView }) {
           return (
             <li key={i} style={place(wide, tall)} className={classes} aria-label={t.seatN(i + 1)}>
               {seat ? <>
-                {seat.cards && <span className="hole">{seat.cards.map((c, k) => <PlayingCard key={k} card={c} size="sm" />)}</span>}
+                {seat.cards && hand && <span className="hole">{seat.cards.map((c, k) => <FlipCard key={`${hand.number}-${k}`} card={c} size="sm" deal={holeDeal(i, k)} />)}</span>}
                 <span className="avatar" aria-hidden="true">
                   {acting && hand?.msLeft != null && <TurnRing key={`${hand.number}-${hand.street}-${hand.toAct}-${hand.runChooser}-${inPlay}`} ms={hand.msLeft} />}
                   {[...seat.name][0]}<i>{i + 1}</i>

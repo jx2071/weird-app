@@ -19,10 +19,10 @@ function Stakes({ table }: { table: TableView }) {
   const s = table.settings;
   const seated = table.seats.filter(Boolean).length;
   const set = (change: Partial<TableSettings>) => socket.emit('table:settings', { ...s, ...change });
-  const pick = (label: string, value: number, options: readonly number[], show: (n: number) => string, onPick: (n: number) => void, disabled?: (n: number) => boolean, locked = false) => (
+  const pick = (label: string, value: number, options: readonly number[], show: (n: number) => string, onPick: (n: number) => void, disabled?: (n: number) => boolean) => (
     <div className="setting pick-row">
       <span>{label}</span>
-      <GlassSelect className="pick w-40! max-w-full" tempo="quick" label={label} value={String(value)} disabled={locked}
+      <GlassSelect className="pick w-40! max-w-full" tempo="quick" label={label} value={String(value)}
         onValueChange={v => v && onPick(Number(v))}
         options={options.map(o => ({ value: String(o), label: show(o), disabled: disabled?.(o) }))} />
     </div>
@@ -41,7 +41,7 @@ function Stakes({ table }: { table: TableView }) {
   }
   return (
     <div className="rules">
-      {pick(t.seatsLabel, s.seats, SEAT_COUNTS, String, seats => set({ seats }), n => n < seated, table.phase === 'playing')}
+      {pick(t.seatsLabel, s.seats, SEAT_COUNTS, String, seats => set({ seats }), n => n < seated)}
       {pick(t.stackLabel, s.stack, STACKS, t.chips, stack => set({ stack }))}
       {pick(t.blindsLabel, s.bigBlind, BIG_BLINDS, t.blinds, bigBlind => set({ bigBlind }))}
       {([['rebuy', t.rebuyRule, t.rebuyNote], ['multiRun', t.multiRunRule, t.multiRunNote], ['straddle', t.straddleRule, t.straddleNote]] as const).map(([key, label, note]) => (
@@ -102,13 +102,16 @@ export function TablePage({ code }: { code: string }) {
           )}
           {table.yourSeat === null && table.yourStack !== null && <p className="waithost">{t.chipsLeft(table.yourStack)}</p>}
         </section>
-        <section className="card">
-          <h2>{t.tableTitle}</h2>
-          <Stakes table={table} />
-          {table.phase === 'waiting' && (table.youAreHost
-            ? <GlassButton material="tinted" size="lg" className={`${mainGlass} w-full`} disabled={!ready} onClick={() => socket.emit('table:start')}>{ready ? t.startGame : t.needTwoSeated}</GlassButton>
-            : <p className="waithost" role="status">{t.waitHostStart}</p>)}
-        </section>
+        {/* The table's settings are for before the game: once it starts, the felt has the page. */}
+        {table.phase === 'waiting' && (
+          <section className="card">
+            <h2>{t.tableTitle}</h2>
+            <Stakes table={table} />
+            {table.youAreHost
+              ? <GlassButton material="tinted" size="lg" className={`${mainGlass} w-full`} disabled={!ready} onClick={() => socket.emit('table:start')}>{ready ? t.startGame : t.needTwoSeated}</GlassButton>
+              : <p className="waithost" role="status">{t.waitHostStart}</p>}
+          </section>
+        )}
       </main>
     </div>
   );

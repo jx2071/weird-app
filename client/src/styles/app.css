@@ -144,7 +144,8 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .audience li > div:first-child > span { display: block; font-size: 13px; color: var(--text-2); }
 /* Poker: the felt takes the wider column. It is a racetrack, and the seats sit on its rail (see TablePage). */
 .tablewait { width: min(1120px, 100%); grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-.felt { position: relative; aspect-ratio: 16 / 10; margin: 36px 44px 48px; }
+.tablewait.playing { width: min(960px, 100%); grid-template-columns: minmax(0, 1fr); }
+.felt { position: relative; aspect-ratio: 16 / 10; margin: 36px 44px 48px; container-type: size; }
 .baize { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 9999px;
   background: radial-gradient(ellipse at 50% 40%, #2f6b56, #1f4a3c 70%); box-shadow: inset 0 0 0 10px #3a2a20, inset 0 0 0 12px rgb(0 0 0 / .35), 0 18px 40px rgb(0 0 0 / .35); }
 .baize small { font-size: 12px; font-variant-numeric: tabular-nums; color: rgb(247 242 230 / .55); }
@@ -171,6 +172,19 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .pcard.red { color: #b3261e; }
 .pcard.black { color: #1d212b; }
 .pcard.back { background: repeating-linear-gradient(45deg, rgb(247 242 230 / .22) 0 2px, transparent 2px 7px), repeating-linear-gradient(-45deg, rgb(247 242 230 / .22) 0 2px, transparent 2px 7px), #3f7a64; border: 2px solid #f7f2e6; }
+/* A card with two faces. Dealt, it leaves the deck face down, lands, and turns over. */
+.flip { display: inline-grid; flex: none; perspective: 500px; }
+.flip .faces { display: grid; transform-style: preserve-3d; transition: transform .42s var(--ease); }
+.flip .faces > * { grid-area: 1 / 1; backface-visibility: hidden; }
+.flip .faces > :last-child { transform: rotateY(180deg); }
+.flip .faces.down { transform: rotateY(180deg); }
+.flip.dealt { animation: deal .38s var(--ease) var(--fly, 0ms) both; }
+.flip.dealt .faces.turning { animation: turn .42s var(--ease) var(--turn, 0ms) both; }
+@keyframes turn { from { transform: rotateY(180deg); } to { transform: rotateY(0deg); } }
+/* The deck sits above the middle of the board; a seat's cards come from the middle of the felt. */
+.cards .flip { --fx: calc((2 - var(--from, 2)) * 46px); --fy: -56px; }
+.pseat .flip { --fx: calc((50 - var(--ux)) * 1cqw); --fy: calc((50 - var(--uy)) * 1cqh); }
+@keyframes deal { from { translate: var(--fx, 0) var(--fy, -40px); rotate: -8deg; opacity: 0; } 25% { opacity: 1; } to { translate: 0 0; rotate: 0deg; opacity: 1; } }
 .slot { flex: none; border-radius: 6px; border: 1px dashed rgb(247 242 230 / .2); }
 .slot.md { width: 40px; height: 56px; }
 .slot.sm { width: 26px; height: 36px; border-radius: 4px; }
@@ -360,6 +374,7 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
   .felt.live .pseat.empty button > :last-child { display: none; }
   .pseat.meast:not(.mine) .hole { left: auto; right: calc(50% + 10px); transform-origin: right top; }
   .felt .bet { left: var(--mx); top: var(--my); }
+  .pseat .flip { --fx: calc((50 - var(--umx)) * 1cqw); --fy: calc((50 - var(--umy)) * 1cqh); }
   .pcard.md, .slot.md { width: 30px; height: 42px; font-size: 14px; }
   .pcard.md svg { width: 14px; height: 14px; }
   .baize .cards { gap: 4px; }
