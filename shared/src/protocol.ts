@@ -1,6 +1,7 @@
 import type { Message } from './messages.ts';
 import type { ChessBoard, PromoteTo } from './chess.ts';
 import type { Board, Side } from './types.ts';
+import type { TableSettings, TableView } from './poker.ts';
 
 export type GameId = 'xiangqi' | 'chess';
 export const GAMES: readonly GameId[] = ['xiangqi', 'chess'];
@@ -68,6 +69,17 @@ export interface ClientEvents {
   'game:rematch': () => void;
   'undo:request': () => void;
   'undo:respond': (allow: boolean) => void;
+
+  /** Poker tables, alongside two-player rooms. A socket is in one room or one table at a time. */
+  'table:create': (who: Identity & { settings?: TableSettings }, reply: (r: JoinReply) => void) => void;
+  'table:join': (who: Identity & { code: string }, reply: (r: JoinReply) => void) => void;
+  'table:leave': () => void;
+  /** Take seat number `seat`, or move to it from another seat. */
+  'table:sit': (seat: number) => void;
+  /** Get up and watch. */
+  'table:stand': () => void;
+  'table:settings': (settings: TableSettings) => void;
+  'table:rename': (name: string) => void;
 }
 
 export interface ServerEvents {
@@ -75,4 +87,5 @@ export interface ServerEvents {
   'room:error': (message: Message) => void;
   /** You are no longer connected to this room, and why. */
   'room:removed': (message: Message) => void;
+  'table:state': (table: TableView) => void;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_NAME, GAMES, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -47,4 +47,15 @@ export function cleanRules(v: unknown): RoomRules {
   if (typeof allowUndo !== 'boolean' || typeof allowSpectators !== 'boolean' || typeof timer !== 'boolean') throw new RoomError('Bad request');
   if (!Number.isInteger(s) || (s as number) < MIN_SECONDS || (s as number) > MAX_SECONDS) throw new RoomError('Time per turn must be 10 to 600 seconds');
   return { allowUndo, allowSpectators, timer, secondsPerTurn: s as number };
+}
+/** A table's stakes, each one of the choices offered. Missing on create means the defaults. */
+export function cleanTableSettings(v: unknown): TableSettings {
+  const { seats, stack, bigBlind } = record(v);
+  const among = (list: readonly number[], n: unknown): n is number => list.includes(n as number);
+  if (!among(SEAT_COUNTS, seats) || !among(STACKS, stack) || !among(BIG_BLINDS, bigBlind)) throw new RoomError('Bad request');
+  return { seats, stack, bigBlind };
+}
+export function cleanSeat(v: unknown): number {
+  if (!Number.isInteger(v)) throw new RoomError('Bad request');
+  return v as number;
 }

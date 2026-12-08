@@ -32,5 +32,9 @@ export const MESSAGES = {
   'You are not in a room': '你不在房間內',
   'Only players can do that': '只有棋手可以這樣做',
   'No game is being played': '目前沒有對局',
+  'That seat is taken': '這個座位有人了',
+  'There is no such seat': '沒有這個座位',
+  'Only the host can change the table': '只有房主可以更改牌桌設定',
+  'More people are seated than that': '入座的人比座位還多',
 } as const;
 export type Message = keyof typeof MESSAGES;

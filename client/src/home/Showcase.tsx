@@ -1,22 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { ArrowDown, ArrowRight } from 'lucide-react';
-import { GAMES, type GameId } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { text, useText } from '../lib/i18n.ts';
-import { GAME_PATH } from '../lib/paths.ts';
+import { GAME_PATH, type SiteGame } from '../lib/paths.ts';
 import { mainGlass } from '../ui/glass.ts';
-
-/** Games on the home page that cannot be played yet. Each one becomes a GameId once it can. */
-type Upcoming = 'holdem';
-type ShowId = GameId | Upcoming;
-const playable = (id: ShowId): id is GameId => (GAMES as readonly string[]).includes(id);
 
 /**
  * The games on the home page, in scroll order. Each gets a section on the left and a 3D piece on the right.
  * A new game adds an entry here and a builder in pieces.ts.
  */
-export const SHOWCASE: ShowId[] = ['xiangqi', 'chess', 'holdem'];
+export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem'];
 
 /**
  * Left: one screen per game, with its name and a Play button. Right: a sticky 3D stage.
@@ -36,7 +30,7 @@ export function Showcase() {
         if (cancelled || !root.current || !stageHost.current) return;
         gsap.registerPlugin(ScrollTrigger);
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece } satisfies Record<ShowId, unknown>;
+        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece } satisfies Record<SiteGame, unknown>;
         const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still);
         const sections = [...root.current.querySelectorAll<HTMLElement>('.show')];
 
@@ -82,18 +76,16 @@ export function Showcase() {
       <div className="stage3d" ref={stageHost} aria-hidden="true" />
       <div className="shows">
         {SHOWCASE.map((game, i) => {
-          const title = playable(game) ? text(game).title : t[game];
+          const title = game === 'holdem' ? t.holdem : text(game).title;
           return (
             <section key={game} className="show" aria-labelledby={`show-${game}`}>
               <p className="reveal count">{String(i + 1).padStart(2, '0')} / {String(SHOWCASE.length).padStart(2, '0')}</p>
               <h2 className="reveal" id={`show-${game}`}>{title}</h2>
-              {playable(game) ? (
-                <div className="reveal">
-                  <GlassButton asChild material="tinted" size="lg" className={mainGlass} icon={<ArrowRight />}>
-                    <Link to={GAME_PATH[game]}>{t.play}</Link>
-                  </GlassButton>
-                </div>
-              ) : <p className="reveal soon">{t.soon}</p>}
+              <div className="reveal">
+                <GlassButton asChild material="tinted" size="lg" className={mainGlass} icon={<ArrowRight />}>
+                  <Link to={GAME_PATH[game]}>{t.play}</Link>
+                </GlassButton>
+              </div>
               {i === 0 && <p className="more"><ArrowDown aria-hidden="true" />{t.scrollMore}</p>}
             </section>
           );

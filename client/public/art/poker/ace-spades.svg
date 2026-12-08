@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350">
+  <rect x="1.5" y="1.5" width="247" height="347" rx="18" fill="#f7f2e6" stroke="#d9d1bf" stroke-width="3"/>
+  <g fill="#1d212b">
+    <text x="30" y="58" font-family="Georgia, 'Times New Roman', serif" font-size="46" font-weight="600" text-anchor="middle">A</text>
+    <path transform="translate(30 82) scale(.28)" d="M0-50C-6-40-50-14-50 10C-50 34-18 38-5 20L-16 50H16L5 20C18 38 50 34 50 10C50-14 6-40 0-50Z"/>
+    <g transform="rotate(180 125 175)">
+      <text x="30" y="58" font-family="Georgia, 'Times New Roman', serif" font-size="46" font-weight="600" text-anchor="middle">A</text>
+      <path transform="translate(30 82) scale(.28)" d="M0-50C-6-40-50-14-50 10C-50 34-18 38-5 20L-16 50H16L5 20C18 38 50 34 50 10C50-14 6-40 0-50Z"/>
+    </g>
+    <path transform="translate(125 175) scale(1.15)" d="M0-50C-6-40-50-14-50 10C-50 34-18 38-5 20L-16 50H16L5 20C18 38 50 34 50 10C50-14 6-40 0-50Z"/>
+  </g>
+</svg>

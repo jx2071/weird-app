@@ -14,6 +14,7 @@ import { useRoom } from '../hooks/useRoom.ts';
 import { useWakeLock } from '../hooks/useWakeLock.ts';
 import { GameContext, useText } from '../lib/i18n.ts';
 import { GAME_PATH, roomPath } from '../lib/paths.ts';
+import { BRAND } from '../lib/art.ts';
 import { socket } from '../lib/socket.ts';
 import { JADE } from '../ui/glass.ts';
 
@@ -40,7 +41,9 @@ export function RoomPage({ game, code }: { game: GameId; code: string }) {
   return (
     <GameContext value={room.game}>
       <div className="room" data-theme="dark">
-        <TopBar room={room} onLeave={leave} />
+        <TopBar code={room.code} brand={BRAND[room.game]} label={t.room} copyLabel={t.copyInvite} playing={room.phase === 'playing' && room.you !== null}
+          name={[...room.players, ...room.spectators].find(p => p.key === room.yourKey)?.name}
+          onRename={name => socket.emit('player:rename', name)} onLeave={leave} />
         <div className="toasts" role="status">
           {!online && <p className="lost">{t.lost}</p>}
           {toasts.map(toast => <p key={toast.id}>{toast.text}</p>)}
