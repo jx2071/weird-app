@@ -9,7 +9,7 @@ function MoveMenu({ room, person }: { room: LiveRoom; person: PersonView }) {
   const t = useText();
   if (!room.youAreHost) return null;
   return (
-    <GlassSelect className="seat-move w-40! max-w-full" label={t.movePerson(person.name)} value={person.side ?? 'watch'}
+    <GlassSelect className="seat-move w-40! max-w-full" tempo="quick" label={t.movePerson(person.name)} value={person.side ?? 'watch'}
       onValueChange={to => to && socket.emit('room:place', { key: person.key, to: to === 'watch' ? null : to as Side })}
       options={[
         { value: 'red', label: t.side('red') },
