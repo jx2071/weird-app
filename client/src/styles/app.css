@@ -260,12 +260,11 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 
 @media (max-width: 760px) {
   .lobby { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 20px 48px; align-content: start; }
-  /* Phones: each game's words sit at the top of its screen, and the stage pins to the bottom below them.
-     The next game's words slide up behind the stage's fade. */
+  /* Phones: the stage is a clear layer behind the words, the whole height of the screen, with the piece
+     drawn in its lower part. Each game's words sit at the top, above the piece. */
   .showcase { grid-template-columns: minmax(0, 1fr); }
-  .stage3d { grid-area: 1 / 1; align-self: start; margin-top: calc(58dvh - 52px); top: 58dvh; height: 42dvh; z-index: 1; pointer-events: none;
-    background: linear-gradient(rgb(11 13 20 / 0), var(--bg) 16%); }
-  .shows { grid-area: 1 / 1; }
+  .stage3d { grid-area: 1 / 1; align-self: start; top: 52px; height: calc(100dvh - 52px); pointer-events: none; }
+  .shows { grid-area: 1 / 1; position: relative; z-index: 1; }
   .show { min-height: calc(100dvh - 52px); align-content: start; padding: 32px 20px calc(42dvh + 24px); gap: 16px; }
   .show h2 { font-size: 44px; }
   .more { position: static; }

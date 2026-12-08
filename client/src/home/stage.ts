@@ -44,15 +44,21 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
     return outer;
   });
 
-  // Half the visible height at the pieces' depth, plus a piece's own height.
-  const offscreen = () => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z + 1.6;
+  /** How far below the middle of the stage the pieces sit, as a share of its height. Phones keep the text above them. */
+  let shift = 0;
+  // From the pieces' resting place to the stage's farther edge, plus a piece's own height.
+  const offscreen = () => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z * (1 + 2 * shift) + 1.6;
 
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = host;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Keep the pieces a sensible size on narrow screens.
-    camera.position.z = w / h < 0.8 ? 11 : 9;
+    // On a tall, narrow stage (a phone) the pieces are smaller and sit low, under the words.
+    const narrow = w / h < 0.8;
+    camera.position.z = narrow ? 11 : 9;
+    shift = narrow ? 0.2 : 0;
+    if (shift) camera.setViewOffset(w, h, 0, -shift * h, w, h);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
   const observer = new ResizeObserver(resize);
