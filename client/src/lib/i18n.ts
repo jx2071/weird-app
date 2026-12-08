@@ -58,6 +58,9 @@ const en = {
   seatsTitle: 'Seats', seatedCount: (n: number, of: number) => `${n} of ${of} seated`, sitHere: 'Sit here', sitAt: (n: number) => `Sit in seat ${n}`, standUp: 'Stand up and watch',
   tableTitle: 'Table settings', seatsLabel: 'Seats', stackLabel: 'Starting chips', blindsLabel: 'Blinds', blinds: (big: number) => `${(big / 2).toLocaleString('en')} / ${big.toLocaleString('en')}`,
   chips: (n: number) => n.toLocaleString('en'), dealSoon: 'Dealing comes next', seatN: (n: number) => `Seat ${n}`,
+  rebuyRule: 'Allow buying back in', rebuyNote: 'Players can add the starting chips again',
+  multiRunRule: 'Allow running it more than once', multiRunNote: 'When everyone is all-in, the player ahead at that moment picks how many times to deal the rest',
+  straddleRule: 'Allow straddle', straddleNote: 'The player after the big blind may post twice the big blind before the deal',
   point: (what: string, at: string) => `${what}, ${at}`, capture: ', capture', moveHere: ', move here',
   server: (m: Message): string => m,
 };
@@ -102,6 +105,9 @@ const zh: Text = {
   seatsTitle: '座位', seatedCount: (n, of) => `已入座 ${n} / ${of}`, sitHere: '坐這裡', sitAt: n => `坐 ${n} 號位`, standUp: '起身觀戰',
   tableTitle: '牌桌設定', seatsLabel: '座位數', stackLabel: '起始籌碼', blindsLabel: '盲注', blinds: big => `${(big / 2).toLocaleString('en')} / ${big.toLocaleString('en')}`,
   chips: n => n.toLocaleString('en'), dealSoon: '發牌功能即將推出', seatN: n => `${n} 號位`,
+  rebuyRule: '允許補充籌碼', rebuyNote: '玩家可再買入一次起始籌碼',
+  multiRunRule: '允許全下後多次發牌', multiRunNote: '所有人全下時，當下領先的玩家決定剩下的牌發幾次',
+  straddleRule: '允許 Straddle', straddleNote: '大盲的下家可在發牌前先下兩倍大盲',
   point: (what, at) => `${what}，${at}`, capture: '，可吃', moveHere: '，可走',
   server: m => MESSAGES[m] ?? m,
 };

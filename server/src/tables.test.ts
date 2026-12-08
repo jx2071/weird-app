@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
-import type { ClientEvents, JoinReply, ServerEvents, TableView } from '@xiangqi/shared';
+import { DEFAULT_TABLE, type ClientEvents, type JoinReply, type ServerEvents, type TableView } from '@xiangqi/shared';
 import { createApp } from './app.ts';
 import { Table } from './rooms/Table.ts';
 import { config } from './config.ts';
@@ -46,13 +46,14 @@ describe('Table', () => {
   });
 
   it('only lets the host change the stakes, and moves people out of removed seats', () => {
-    expect(() => table.setSettings('b', { seats: 2, stack: 500, bigBlind: 10 })).toThrow('Only the host can change the table');
+    expect(() => table.setSettings('b', { ...DEFAULT_TABLE, seats: 2, stack: 500, bigBlind: 10 })).toThrow('Only the host can change the table');
     table.sit('b', 5);
-    table.setSettings('a', { seats: 3, stack: 2000, bigBlind: 50 });
+    table.setSettings('a', { ...DEFAULT_TABLE, seats: 3, stack: 2000, bigBlind: 50, straddle: true });
     expect(names()).toEqual(['Ann', 'Bo', null]);
     expect(view('a').seats[0]?.stack).toBe(2000);
+    expect(view('b').settings).toMatchObject({ rebuy: true, multiRun: true, straddle: true });
     table.join('c', 'Cy', 's3');
-    expect(() => table.setSettings('a', { seats: 2, stack: 2000, bigBlind: 50 })).toThrow('More people are seated than that');
+    expect(() => table.setSettings('a', { ...DEFAULT_TABLE, seats: 2, stack: 2000, bigBlind: 50 })).toThrow('More people are seated than that');
   });
 
   it('keeps a dropped seat for a while, hands the host on, and closes when everyone has gone', () => {
@@ -78,7 +79,7 @@ describe('tables over sockets', () => {
     let seen: TableView | undefined;
     b.on('table:state', v => { seen = v; });
     try {
-      const made = await new Promise<JoinReply>(r => a.emit('table:create', { playerId: id('a'), name: 'Ann', settings: { seats: 4, stack: 500, bigBlind: 10 } }, r));
+      const made = await new Promise<JoinReply>(r => a.emit('table:create', { playerId: id('a'), name: 'Ann', settings: { ...DEFAULT_TABLE, seats: 4, stack: 500, bigBlind: 10 } }, r));
       if (!made.ok) throw new Error(made.error);
       expect(await new Promise<JoinReply>(r => b.emit('table:join', { playerId: id('b'), name: 'Bo', code: made.code }, r))).toEqual({ ok: true, code: made.code });
       await vi.waitFor(() => expect(seen?.seats.map(s => s?.name ?? null)).toEqual(['Ann', 'Bo', null, null]));
@@ -86,7 +87,7 @@ describe('tables over sockets', () => {
       b.emit('table:sit', 3);
       await vi.waitFor(() => expect(seen?.yourSeat).toBe(3));
       const err = new Promise<string>(r => b.once('room:error', r));
-      b.emit('table:settings', { seats: 4, stack: 123, bigBlind: 10 });
+      b.emit('table:settings', { ...DEFAULT_TABLE, seats: 4, stack: 123, bigBlind: 10 });
       expect(await err).toBe('Bad request');
       // A table's code is not a chess room's.
       expect(await new Promise<JoinReply>(r => b.emit('room:join', { playerId: id('b'), name: 'Bo', code: made.code }, r))).toEqual({ ok: false, error: 'Room not found' });
