@@ -13,7 +13,7 @@ describe('Table', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     emptied = false;
-    table = new Table('123456', { onChange: () => {}, onEmpty: () => { emptied = true; }, onRemoved: () => {} });
+    table = new Table('123456', { onChange: () => {}, onEmpty: () => { emptied = true; }, onRemoved: () => {} }, { ...DEFAULT_TABLE, seats: 6 });
     table.join('a', 'Ann', 's1');
     table.join('b', 'Bo', 's2');
   });
@@ -64,6 +64,108 @@ describe('Table', () => {
     expect(names('b')).toEqual([null, 'Bo', null, null, null, null]);
     table.leave('b');
     expect(emptied).toBe(true);
+  });
+});
+
+describe('Table play', () => {
+  let table: Table;
+  const view = (id: string) => table.viewFor(id);
+  /** Whoever is to act, by player ID. */
+  const actor = () => [...'abc'].find(id => table.has(id) && view(id).yourSeat !== null && view(id).yourSeat === view(id).hand?.toAct) ?? null;
+  /** Folds round the table until the hand ends. */
+  const foldOut = () => { for (let i = 0; i < 5 && !view('a').hand?.result; i++) { const id = actor(); if (id) table.act(id, { type: 'fold' }); } };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    table = new Table('123456', { onChange: () => {}, onEmpty: () => {}, onRemoved: () => {} }, { ...DEFAULT_TABLE, seats: 6, stack: 1000, bigBlind: 20 });
+    table.join('a', 'Ann', 's1');
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('starts with two of six seats taken, posts the blinds by itself, and deals the next hand after a pause', () => {
+    expect(() => table.start('a')).toThrow('Two seated players with chips are needed');
+    table.join('b', 'Bo', 's2');
+    expect(() => table.start('b')).toThrow('Only the host can start');
+    table.start('a');
+    const v = view('a');
+    expect(v.phase).toBe('playing');
+    expect(v.hand?.number).toBe(1);
+    expect(v.seats.filter(s => s?.bet).map(s => s!.bet).sort()).toEqual([10, 20]);
+    expect(v.seats[0]?.cards).toHaveLength(2);
+    expect(v.seats[1]?.cards).toEqual([null, null]); // someone else's cards stay face down
+    foldOut();
+    expect(view('a').hand?.result?.uncontested).toBe(true);
+    vi.advanceTimersByTime(config.betweenHandsMs);
+    expect(view('a').hand?.number).toBe(2);
+    expect(view('a').hand?.button).toBe(1); // the button moved on
+  });
+
+  it('pauses with one player left, and deals again when someone sits', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    table.stand('b'); // folds Bo's hand
+    expect(view('a').hand?.result).not.toBeNull();
+    vi.advanceTimersByTime(config.betweenHandsMs);
+    expect(view('a').paused).toBe(true);
+    table.join('c', 'Cy', 's3');
+    vi.advanceTimersByTime(1500);
+    expect(view('a').paused).toBe(false);
+    expect(view('a').hand?.number).toBe(2);
+  });
+
+  it('keeps chips through standing up and leaving, and lets a short stack buy back in between hands', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    const blind = (id: string) => view(id).seats.find(s => s?.key === view(id).yourKey)!.bet;
+    const bPaid = blind('b');
+    table.leave('b'); // folds, loses the blind
+    expect(table.has('b')).toBe(false);
+    table.join('b', 'Bo', 's4');
+    expect(view('b').yourStack).toBe(1000 - bPaid);
+    expect(view('b').canRebuy).toBe(true);
+    table.rebuy('b');
+    expect(view('b').yourStack).toBe(2000 - bPaid);
+    expect(() => table.rebuy('b')).toThrow('You can buy back in once you have fewer chips than the start');
+  });
+
+  it('times out a player who does not act', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    expect(view('a').hand?.msLeft).toBe(config.actMs);
+    vi.advanceTimersByTime(config.actMs);
+    // Heads-up the button (small blind) faced the big blind and folded.
+    expect(view('a').hand?.result?.uncontested).toBe(true);
+  });
+
+  it('waits only a moment on a player to act who has gone offline', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    const id = actor()!;
+    table.disconnect(id, id === 'a' ? 's1' : 's2');
+    const other = id === 'a' ? 'b' : 'a';
+    expect(view(other).hand?.msLeft).toBe(config.offlineActMs);
+    vi.advanceTimersByTime(config.offlineActMs);
+    expect(view(other).hand?.result?.uncontested).toBe(true);
+  });
+
+  it('turns everyone\'s cards up once all are all-in, before the runs are chosen', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    let id = actor()!;
+    table.act(id, { type: 'raise', to: view(id).you!.maxRaiseTo });
+    id = actor()!;
+    table.act(id, { type: 'call' });
+    expect(view('a').hand?.street).toBe('runChoice');
+    expect(view('a').seats[1]?.cards?.every(Boolean)).toBe(true);
+  });
+
+  it('fixes the seat count once playing, but takes new blinds for the next hand', () => {
+    table.join('b', 'Bo', 's2');
+    table.start('a');
+    expect(() => table.setSettings('a', { ...DEFAULT_TABLE, seats: 4 })).toThrow('The seats are fixed once the game starts');
+    table.setSettings('a', { ...DEFAULT_TABLE, seats: 6, bigBlind: 100 });
+    foldOut();
+    vi.advanceTimersByTime(config.betweenHandsMs);
+    expect(view('a').seats.filter(s => s?.bet).map(s => s!.bet).sort((x, y) => x - y)).toEqual([50, 100]);
   });
 });
 

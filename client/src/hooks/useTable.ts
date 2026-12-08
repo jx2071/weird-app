@@ -17,6 +17,15 @@ function describe(before: TableView, after: TableView): string[] {
   const lines: string[] = [];
   for (const [key, p] of now) if (!was.has(key) && key !== after.yourKey) lines.push(t.joined(p.name));
   for (const [key, p] of was) if (!now.has(key)) lines.push(t.left(p.name));
+  // A hand just ended: who won, and with what when cards were shown.
+  const result = after.hand?.result;
+  if (result && !before.hand?.result) {
+    for (const [seat, s] of after.seats.entries()) {
+      if (!s?.won) continue;
+      const shown = result.uncontested || result.runs.length > 1 ? null : result.runs[0]?.hands.find(h => h.seat === seat);
+      lines.push(t.wonWith(s.name, s.won, shown ? t.handName[shown.category] : null));
+    }
+  }
   return lines;
 }
 
@@ -31,7 +40,7 @@ export function useTable(code: string) {
     let last: TableView | null = null;
     const notify = (line: string) => {
       const id = ++toastId;
-      setToasts(all => [...all.slice(-2), { id, text: line }]);
+      setToasts(all => [...all.slice(-3), { id, text: line }]);
       setTimeout(() => setToasts(all => all.filter(t => t.id !== id)), 3600);
     };
     const join = () => {

@@ -10,4 +10,10 @@ export const config = {
   maxWrongCodes: 10,
   maxRooms: 10_000,
   maxSpectators: 50,
+  /** Poker: time to act, time to choose how many runs, and the pause to see a hand's result. */
+  actMs: 30_000,
+  runChoiceMs: 10_000,
+  /** How long the table waits on a player to act who has gone offline. */
+  offlineActMs: 3_000,
+  betweenHandsMs: 5_000,
 };

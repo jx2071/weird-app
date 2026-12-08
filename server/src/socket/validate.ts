@@ -1,4 +1,4 @@
-import { BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -57,6 +57,17 @@ export function cleanTableSettings(v: unknown): TableSettings {
   return { seats, stack, bigBlind, rebuy, multiRun, straddle };
 }
 export function cleanSeat(v: unknown): number {
+  if (!Number.isInteger(v)) throw new RoomError('Bad request');
+  return v as number;
+}
+/** A poker move. The hand checks the amounts against the rules. */
+export function cleanAction(v: unknown): PokerAction {
+  const { type, to } = record(v);
+  if (type === 'fold' || type === 'check' || type === 'call') return { type };
+  if (type === 'raise' && Number.isInteger(to)) return { type, to: to as number };
+  throw new RoomError('Bad request');
+}
+export function cleanCount(v: unknown): number {
   if (!Number.isInteger(v)) throw new RoomError('Bad request');
   return v as number;
 }

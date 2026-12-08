@@ -1,7 +1,7 @@
 import type { Message } from './messages.ts';
 import type { ChessBoard, PromoteTo } from './chess.ts';
 import type { Board, Side } from './types.ts';
-import type { TableSettings, TableView } from './poker.ts';
+import type { PokerAction, TableSettings, TableView } from './poker.ts';
 
 export type GameId = 'xiangqi' | 'chess';
 export const GAMES: readonly GameId[] = ['xiangqi', 'chess'];
@@ -80,6 +80,13 @@ export interface ClientEvents {
   'table:stand': () => void;
   'table:settings': (settings: TableSettings) => void;
   'table:rename': (name: string) => void;
+  /** The host deals the first hand. Later hands follow by themselves. */
+  'table:start': () => void;
+  'table:act': (action: PokerAction) => void;
+  /** How many times to run the board, by the player ahead after everyone is all-in. */
+  'table:runs': (times: number) => void;
+  'table:straddle': (on: boolean) => void;
+  'table:rebuy': () => void;
 }
 
 export interface ServerEvents {

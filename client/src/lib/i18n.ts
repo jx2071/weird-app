@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { MESSAGES, MAX_SECONDS, MIN_SECONDS, type ChessType, type EndReason, type GameId, type Message, type PieceType, type Side } from '@xiangqi/shared';
+import { MESSAGES, MAX_SECONDS, MIN_SECONDS, type ChessType, type EndReason, type GameId, type Message, type PieceType, type Side, type SeatAction, type HandCategory } from '@xiangqi/shared';
 
 export type Lang = 'en' | 'zh';
 /** Who lost, from the reader's point of view. Spectators see the side. */
@@ -57,10 +57,22 @@ const en = {
   joiningTable: (code: string) => `Joining table ${code}`, shareTable: 'Share this code to sit down',
   seatsTitle: 'Seats', seatedCount: (n: number, of: number) => `${n} of ${of} seated`, sitHere: 'Sit here', sitAt: (n: number) => `Sit in seat ${n}`, standUp: 'Stand up and watch',
   tableTitle: 'Table settings', seatsLabel: 'Seats', stackLabel: 'Starting chips', blindsLabel: 'Blinds', blinds: (big: number) => `${(big / 2).toLocaleString('en')} / ${big.toLocaleString('en')}`,
-  chips: (n: number) => n.toLocaleString('en'), dealSoon: 'Dealing comes next', seatN: (n: number) => `Seat ${n}`,
+  chips: (n: number) => n.toLocaleString('en'), seatN: (n: number) => `Seat ${n}`,
   rebuyRule: 'Allow buying back in', rebuyNote: 'Players can add the starting chips again',
   multiRunRule: 'Allow running it more than once', multiRunNote: 'When everyone is all-in, the player ahead at that moment picks how many times to deal the rest',
   straddleRule: 'Allow straddle', straddleNote: 'The player after the big blind may post twice the big blind before the deal',
+  startGame: 'Start game', needTwoSeated: 'Waiting for two seated players', waitHostStart: 'Waiting for the host to start', paused: 'Waiting for another player',
+  pot: (n: number) => `Pot ${n.toLocaleString('en')}`, yourAction: 'Your turn',
+  fold: 'Fold', checkMove: 'Check', callN: (n: number) => `Call ${n.toLocaleString('en')}`, allIn: 'All in',
+  betN: (n: number) => `Bet ${n.toLocaleString('en')}`, raiseToN: (n: number) => `Raise to ${n.toLocaleString('en')}`, amount: 'Amount', minBet: 'Min', halfPot: '½ pot', potSize: 'Pot',
+  seatAction: { sb: 'Small blind', bb: 'Big blind', straddle: 'Straddle', fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise', allIn: 'All in' } as Record<SeatAction, string>,
+  handName: { high: 'High card', pair: 'Pair', twoPair: 'Two pair', trips: 'Three of a kind', straight: 'Straight', flush: 'Flush', fullHouse: 'Full house', quads: 'Four of a kind', straightFlush: 'Straight flush' } as Record<HandCategory, string>,
+  yourHand: (name: string) => `You have ${name.toLowerCase()}`,
+  runsAsk: 'You are ahead. How many times should the rest of the board be dealt?', runsN: (n: number) => (n === 1 ? 'Once' : n === 2 ? 'Twice' : `${n} times`),
+  choosingRuns: (name: string) => `${name} is choosing how many times to deal the rest`, runN: (n: number) => `Run ${n}`,
+  wonWith: (name: string, n: number, hand: string | null) => `${name} wins ${n.toLocaleString('en')}${hand ? ` with ${hand.toLowerCase()}` : ''}`,
+  straddleMe: 'Straddle when I am after the big blind', rebuyN: (n: number) => `Buy back in +${n.toLocaleString('en')}`,
+  away: 'Away', broke: 'No chips', dealer: 'Dealer', chipsLeft: (n: number) => `${n.toLocaleString('en')} chips`,
   point: (what: string, at: string) => `${what}, ${at}`, capture: ', capture', moveHere: ', move here',
   server: (m: Message): string => m,
 };
@@ -104,10 +116,22 @@ const zh: Text = {
   joiningTable: code => `正在加入牌桌 ${code}`, shareTable: '分享號碼，一起上桌',
   seatsTitle: '座位', seatedCount: (n, of) => `已入座 ${n} / ${of}`, sitHere: '坐這裡', sitAt: n => `坐 ${n} 號位`, standUp: '起身觀戰',
   tableTitle: '牌桌設定', seatsLabel: '座位數', stackLabel: '起始籌碼', blindsLabel: '盲注', blinds: big => `${(big / 2).toLocaleString('en')} / ${big.toLocaleString('en')}`,
-  chips: n => n.toLocaleString('en'), dealSoon: '發牌功能即將推出', seatN: n => `${n} 號位`,
+  chips: n => n.toLocaleString('en'), seatN: n => `${n} 號位`,
   rebuyRule: '允許補充籌碼', rebuyNote: '玩家可再買入一次起始籌碼',
   multiRunRule: '允許全下後多次發牌', multiRunNote: '所有人全下時，當下領先的玩家決定剩下的牌發幾次',
   straddleRule: '允許 Straddle', straddleNote: '大盲的下家可在發牌前先下兩倍大盲',
+  startGame: '開始牌局', needTwoSeated: '等待兩位玩家入座', waitHostStart: '等待房主開始', paused: '等待其他玩家入座',
+  pot: n => `底池 ${n.toLocaleString('en')}`, yourAction: '輪到你',
+  fold: '棄牌', checkMove: '過牌', callN: n => `跟注 ${n.toLocaleString('en')}`, allIn: '全下',
+  betN: n => `下注 ${n.toLocaleString('en')}`, raiseToN: n => `加注到 ${n.toLocaleString('en')}`, amount: '金額', minBet: '最小', halfPot: '半池', potSize: '底池',
+  seatAction: { sb: '小盲', bb: '大盲', straddle: 'Straddle', fold: '棄牌', check: '過牌', call: '跟注', bet: '下注', raise: '加注', allIn: '全下' },
+  handName: { high: '高牌', pair: '一對', twoPair: '兩對', trips: '三條', straight: '順子', flush: '同花', fullHouse: '葫蘆', quads: '四條', straightFlush: '同花順' },
+  yourHand: name => `你的牌：${name}`,
+  runsAsk: '你目前領先，剩下的牌要發幾次？', runsN: n => `${n} 次`,
+  choosingRuns: name => `${name} 正在決定剩下的牌發幾次`, runN: n => `第 ${n} 次`,
+  wonWith: (name, n, hand) => `${name} 贏得 ${n.toLocaleString('en')}${hand ? `（${hand}）` : ''}`,
+  straddleMe: '輪到大盲下家時 Straddle', rebuyN: n => `補充籌碼 +${n.toLocaleString('en')}`,
+  away: '暫離', broke: '沒有籌碼', dealer: '莊家', chipsLeft: n => `${n.toLocaleString('en')} 籌碼`,
   point: (what, at) => `${what}，${at}`, capture: '，可吃', moveHere: '，可走',
   server: m => MESSAGES[m] ?? m,
 };

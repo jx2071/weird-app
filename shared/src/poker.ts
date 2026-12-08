@@ -1,4 +1,5 @@
 // Texas Hold'em tables. A table is not a two-sided room: it has up to nine seats around it.
+import type { Card, HandCategory } from './cards.ts';
 
 /** What the host sets before dealing. The small blind is always half the big blind. */
 export interface TableSettings {
@@ -16,24 +17,85 @@ export interface TableSettings {
 export const SEAT_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
 export const STACKS = [500, 1000, 2000, 5000, 10000] as const;
 export const BIG_BLINDS = [10, 20, 50, 100, 200] as const;
-export const DEFAULT_TABLE: TableSettings = { seats: 6, stack: 1000, bigBlind: 20, rebuy: true, multiRun: true, straddle: true };
+/** The most times the board can be run after everyone is all-in. */
+export const MAX_RUNS = 3;
+export const DEFAULT_TABLE: TableSettings = { seats: 8, stack: 1000, bigBlind: 20, rebuy: true, multiRun: true, straddle: true };
 
 /** Someone at the table. `key` is a public number; secret player IDs are never shared. */
 export interface TablePerson { key: number; name: string; connected: boolean; isHost: boolean }
-/** A taken seat, with the chips in front of it. */
-export interface TableSeat extends TablePerson { stack: number }
+/** What a player did last in this betting round, shown by their seat. */
+export type SeatAction = 'sb' | 'bb' | 'straddle' | 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'allIn';
+
+/** A taken seat, with the chips in front of it and its part in the current hand. */
+export interface TableSeat extends TablePerson {
+  stack: number;
+  /** Dealt into the current hand. */
+  inHand: boolean;
+  folded: boolean;
+  allIn: boolean;
+  /** Chips put in during this betting round, in front of the seat. */
+  bet: number;
+  /** Your own cards, or anyone's at a showdown. Null entries are cards face down. Null when not in the hand. */
+  cards: (Card | null)[] | null;
+  last: SeatAction | null;
+  /** Chips won in the hand just finished. */
+  won: number | null;
+  /** Seated with no chips, or not connected: left out of the next deal. */
+  sittingOut: boolean;
+}
+
+export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'runChoice' | 'done';
+
+/** One run of the board and who won on it, with each shown hand's name. */
+export interface RunResult { board: Card[]; winners: number[]; hands: { seat: number; category: HandCategory }[] }
+
+export interface HandView {
+  number: number;
+  street: Street;
+  /** Seat numbers. */
+  button: number;
+  smallBlind: number | null;
+  bigBlind: number;
+  straddle: number | null;
+  /** The board, or several boards once it has been run more than once. */
+  boards: Card[][];
+  /** Chips in the middle from finished betting rounds. */
+  pot: number;
+  toAct: number | null;
+  /** Milliseconds left for the seat to act (or to choose runs). */
+  msLeft: number | null;
+  /** Who is choosing how many times to run the board, after everyone is all-in. */
+  runChooser: number | null;
+  /** How the hand ended. Null while it is being played. */
+  result: { uncontested: boolean; runs: RunResult[] } | null;
+}
+
+/** What you may do, when it is your turn. */
+export interface YourMove { toCall: number; canCheck: boolean; canRaise: boolean; minRaiseTo: number; maxRaiseTo: number; pot: number }
+
+export type PokerAction = { type: 'fold' } | { type: 'check' } | { type: 'call' } | { type: 'raise'; to: number };
 
 /** What one person is told about the table. */
 export interface TableView {
   game: 'holdem';
   code: string;
-  phase: 'waiting';
+  /** Waiting until the host starts; after that hands are dealt one after another. */
+  phase: 'waiting' | 'playing';
+  /** Playing, but fewer than two people can be dealt in. */
+  paused: boolean;
   settings: TableSettings;
   /** One entry per seat, clockwise from seat 0. Null is an empty seat. */
   seats: (TableSeat | null)[];
   watchers: TablePerson[];
+  hand: HandView | null;
   yourKey: number;
   youAreHost: boolean;
   /** Your seat number, or null when you are watching. */
   yourSeat: number | null;
+  /** Your chips while you are standing, kept for when you sit again. Null before your first buy-in. */
+  yourStack: number | null;
+  you: YourMove | null;
+  /** You will straddle when you are next after the big blind. */
+  yourStraddle: boolean;
+  canRebuy: boolean;
 }

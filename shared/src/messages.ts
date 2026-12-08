@@ -36,5 +36,13 @@ export const MESSAGES = {
   'There is no such seat': '沒有這個座位',
   'Only the host can change the table': '只有房主可以更改牌桌設定',
   'More people are seated than that': '入座的人比座位還多',
+  'Two seated players with chips are needed': '需要兩位有籌碼的玩家入座',
+  'The seats are fixed once the game starts': '開局後不能更改座位數',
+  'Change seats between hands': '請在牌局之間換位',
+  'That is not allowed now': '現在不能這樣做',
+  'Raise to at least the minimum': '加注不能少於最低加注額',
+  'Buying back in is not allowed': '此牌桌不允許補充籌碼',
+  'You can buy back in once you have fewer chips than the start': '籌碼少於起始籌碼時才能補充',
+  'Buy back in between hands': '請在牌局之間補充籌碼',
 } as const;
 export type Message = keyof typeof MESSAGES;
