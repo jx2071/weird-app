@@ -1,6 +1,6 @@
 import {
   DEFAULT_RULES, other,
-  type EndReason, type GameId, type Move, type Phase, type RoomRules, type RoomView, type Side,
+  type EndReason, type GameId, type Move, type Phase, type RoomRules, type RoomSummary, type RoomView, type Side,
   type Message,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
@@ -223,6 +223,26 @@ export class Room {
   }
 
   /** Everyone connected, with what each should see. */
+  /** This room as the status page lists it. */
+  summary(): RoomSummary {
+    return {
+      kind: this.game, code: this.code, phase: this.phase,
+      players: this.players.length, seats: 2, watching: this.spectators.length,
+      host: this.members.find(m => m.id === this.hostId)?.name ?? '', listed: this.rules.listed, casual: !this.rules.timer,
+    };
+  }
+
+  /** An admin closes the room: everyone here is sent away, every timer stops, and the room is gone. */
+  close() {
+    for (const m of this.members) {
+      if (m.holdTimer) clearTimeout(m.holdTimer);
+      if (m.socketId) this.hooks.onRemoved(m.socketId, 'An admin closed this room');
+    }
+    this.members = [];
+    this.timer.stop();
+    this.hooks.onEmpty(this);
+  }
+
   audience(): { socketId: string; view: RoomView }[] {
     return this.members.flatMap(m => (m.socketId ? [{ socketId: m.socketId, view: this.viewFor(m.id) }] : []));
   }

@@ -31,6 +31,8 @@ export function RoomRulesForm({ rules, watching, youWatch, onChange }: Props) {
   };
   return (
     <div className="rules">
+      <div className="setting"><Switch label={t.listedRule} description={t.listedNote} labelSide="left" color={JADE}
+        checked={rules.listed} onChange={on => onChange({ ...rules, listed: on })} /></div>
       <div className="setting"><Switch label={t.undoRule} description={t.undoNote} labelSide="left" color={JADE}
         checked={rules.allowUndo} onChange={on => onChange({ ...rules, allowUndo: on })} /></div>
       <div className="setting"><Switch label={t.watchRule} description={spectatorNote} labelSide="left" color={JADE}

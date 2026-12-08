@@ -14,6 +14,8 @@ export interface TableSettings {
   straddle: boolean;
   /** A casual game: no clock on anyone's turn. */
   casual: boolean;
+  /** Shown on the public list of open rooms. Off makes the table private: only its code lets people in. */
+  listed: boolean;
 }
 
 export const SEAT_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -21,7 +23,7 @@ export const STACKS = [100, 200, 500, 1000, 2000, 5000, 10000] as const;
 export const BIG_BLINDS = [2, 4, 10, 20, 50, 100, 200] as const;
 /** The most times the board can be run after everyone is all-in. */
 export const MAX_RUNS = 3;
-export const DEFAULT_TABLE: TableSettings = { seats: 8, stack: 200, bigBlind: 2, rebuy: true, multiRun: true, straddle: true, casual: false };
+export const DEFAULT_TABLE: TableSettings = { seats: 8, stack: 200, bigBlind: 2, rebuy: true, multiRun: true, straddle: true, casual: false, listed: true };
 
 /** Someone at the table. `key` is a public number; secret player IDs are never shared. */
 export interface TablePerson { key: number; name: string; connected: boolean; isHost: boolean }

@@ -1,12 +1,15 @@
 import type { Server, Socket } from 'socket.io';
-import type { ClientEvents, JoinReply, Message, ServerEvents } from '@xiangqi/shared';
+import type { ClientEvents, JoinReply, Message, RoomSummary, ServerEvents } from '@xiangqi/shared';
+import { isAdmin, issueToken, passwordMatches } from '../admin.ts';
 import { RoomError, type Room } from '../rooms/Room.ts';
 import { config } from '../config.ts';
 import { RoomManager } from '../rooms/RoomManager.ts';
 import type { Table } from '../rooms/Table.ts';
 import { TableManager } from '../rooms/TableManager.ts';
+import type { GemsTable } from '../rooms/GemsTable.ts';
+import { GemsTableManager } from '../rooms/GemsTableManager.ts';
 import { GuessLimit } from './GuessLimit.ts';
-import { cleanCode, cleanGame, cleanIdentity, cleanMove, cleanName, cleanPlace, cleanRules, cleanSeat, cleanTableSettings, cleanAction, cleanCount } from './validate.ts';
+import { cleanCode, cleanGame, cleanIdentity, cleanMove, cleanName, cleanPlace, cleanRules, cleanSeat, cleanTableSettings, cleanAction, cleanCount, cleanGemsSettings, cleanGemsAction } from './validate.ts';
 
 type IO = Server<ClientEvents, ServerEvents>;
 
@@ -21,21 +24,30 @@ export function attachHandlers(io: IO): RoomManager {
   const rooms: RoomManager = new RoomManager({
     onChange: room => { for (const { socketId, view } of room.audience()) io.to(socketId).emit('room:state', view); },
     onRemoved,
-  }, code => tables.peek(code) !== undefined);
+  }, code => tables.peek(code) !== undefined || gems.peek(code) !== undefined);
   const tables: TableManager = new TableManager({
     onChange: table => { for (const { socketId, view } of table.audience()) io.to(socketId).emit('table:state', view); },
     onRemoved,
-  }, code => rooms.peek(code) !== undefined);
+  }, code => rooms.peek(code) !== undefined || gems.peek(code) !== undefined);
+  const gems: GemsTableManager = new GemsTableManager({
+    onChange: table => { for (const { socketId, view } of table.audience()) io.to(socketId).emit('gems:state', view); },
+    onRemoved,
+  }, code => rooms.peek(code) !== undefined || tables.peek(code) !== undefined);
   const guesses = new GuessLimit(config.maxWrongCodes, 60_000);
-  io.on('connection', socket => handle(socket, rooms, tables, guesses));
+  const logins = new GuessLimit(config.maxAdminTries, 60_000);
+  io.on('connection', socket => {
+    handle(socket, rooms, tables, gems, guesses);
+    admin(socket, rooms, tables, gems, logins);
+  });
   return rooms;
 }
 
-function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, guesses: GuessLimit) {
+function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, gems: GemsTableManager, guesses: GuessLimit) {
   const address = addressOf(socket);
   // One socket is in one room or at one table at a time.
   let seat: { room: Room; playerId: string } | null = null;
   let chair: { table: Table; playerId: string } | null = null;
+  let bench: { table: GemsTable; playerId: string } | null = null;
 
   const message = (err: unknown): Message => {
     if (err instanceof RoomError) return err.text;
@@ -53,6 +65,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
     return places.get(code);
   };
   const leaveTable = () => { chair?.table.disconnect(chair.playerId, socket.id); chair = null; };
+  const leaveGems = () => { bench?.table.disconnect(bench.playerId, socket.id); bench = null; };
   const enter = (find: () => Room, who: unknown, reply: unknown) => {
     const answer = (r: JoinReply) => { if (typeof reply === 'function') reply(r); };
     try {
@@ -61,6 +74,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
       if (seat && (seat.room !== room || seat.playerId !== playerId)) seat.room.disconnect(seat.playerId, socket.id);
       seat = null;
       leaveTable();
+      leaveGems();
       room.join(playerId, name, socket.id);
       seat = { room, playerId };
       answer({ ok: true, code: room.code });
@@ -85,6 +99,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
       if (chair && (chair.table !== table || chair.playerId !== playerId)) chair.table.disconnect(chair.playerId, socket.id);
       chair = null;
       if (seat) { seat.room.disconnect(seat.playerId, socket.id); seat = null; }
+      leaveGems();
       table.join(playerId, name, socket.id);
       chair = { table, playerId };
       answer({ ok: true, code: table.code });
@@ -96,6 +111,31 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
     try {
       if (!chair) throw new RoomError('You are not in a room');
       fn(chair.table, chair.playerId);
+    } catch (err) {
+      socket.emit('room:error', message(err));
+    }
+  };
+
+  const gemsDown = (find: () => GemsTable, who: unknown, reply: unknown) => {
+    const answer = (r: JoinReply) => { if (typeof reply === 'function') reply(r); };
+    try {
+      const { playerId, name } = cleanIdentity(who);
+      const table = find();
+      if (bench && (bench.table !== table || bench.playerId !== playerId)) bench.table.disconnect(bench.playerId, socket.id);
+      bench = null;
+      if (seat) { seat.room.disconnect(seat.playerId, socket.id); seat = null; }
+      leaveTable();
+      table.join(playerId, name, socket.id);
+      bench = { table, playerId };
+      answer({ ok: true, code: table.code });
+    } catch (err) {
+      answer({ ok: false, error: message(err) });
+    }
+  };
+  const atGems = (fn: (table: GemsTable, id: string) => void) => {
+    try {
+      if (!bench) throw new RoomError('You are not in a room');
+      fn(bench.table, bench.playerId);
     } catch (err) {
       socket.emit('room:error', message(err));
     }
@@ -119,6 +159,18 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('table:straddle', on => atTable((t, id) => t.setStraddle(id, on === true)));
   socket.on('table:rebuy', () => atTable((t, id) => t.rebuy(id)));
   socket.on('table:blind', () => atTable((t, id) => t.postBlind(id)));
+  socket.on('gems:create', (who, reply) => gemsDown(() => {
+    const { settings } = (typeof who === 'object' && who) || {};
+    return gems.create(settings === undefined ? undefined : cleanGemsSettings(settings));
+  }, who, reply));
+  socket.on('gems:join', (who, reply) => gemsDown(() => find(gems, who), who, reply));
+  socket.on('gems:leave', () => { bench?.table.leave(bench.playerId); bench = null; });
+  socket.on('gems:sit', n => atGems((t, id) => t.sit(id, cleanSeat(n))));
+  socket.on('gems:stand', () => atGems((t, id) => t.stand(id)));
+  socket.on('gems:settings', v => atGems((t, id) => t.setSettings(id, cleanGemsSettings(v))));
+  socket.on('gems:rename', name => atGems((t, id) => t.rename(id, cleanName(name))));
+  socket.on('gems:start', () => atGems((t, id) => t.start(id)));
+  socket.on('gems:act', action => atGems((t, id) => t.act(id, cleanGemsAction(action))));
   socket.on('room:leave', () => { seat?.room.leave(seat.playerId); seat = null; });
   socket.on('room:sit', () => act((r, id) => r.sit(id)));
   socket.on('room:place', move => act((r, id) => { const { key, to } = cleanPlace(move); r.place(id, key, to); }));
@@ -130,5 +182,49 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('game:rematch', () => act((r, id) => r.rematch(id)));
   socket.on('undo:request', () => act((r, id) => r.requestUndo(id)));
   socket.on('undo:respond', allow => act((r, id) => r.respondUndo(id, allow === true)));
-  socket.on('disconnect', () => { seat?.room.disconnect(seat.playerId, socket.id); leaveTable(); });
+  socket.on('disconnect', () => { seat?.room.disconnect(seat.playerId, socket.id); leaveTable(); leaveGems(); });
+}
+
+/** Waiting rooms first, then the fullest, so the rooms people can still join are at the top. */
+const byOpenness = (a: RoomSummary, b: RoomSummary) =>
+  Number(a.phase !== 'waiting') - Number(b.phase !== 'waiting') || b.players - a.players || a.code.localeCompare(b.code);
+
+/** The status page: the list of open rooms, the admin login, and closing a room. */
+function admin(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, gems: GemsTableManager, logins: GuessLimit) {
+  const address = addressOf(socket);
+  const places = () => [...rooms.all(), ...tables.all(), ...gems.all()];
+  const field = (v: unknown, key: string) => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>)[key] : undefined);
+
+  socket.on('rooms:list', (who, reply) => {
+    if (typeof reply !== 'function') return;
+    const admin = isAdmin(field(who, 'token'));
+    // Private rooms stay off the list, except for an admin.
+    reply({ admin, rooms: places().map(p => p.summary()).filter(r => admin || r.listed).sort(byOpenness) });
+  });
+
+  socket.on('admin:login', (login, reply) => {
+    if (typeof reply !== 'function') return;
+    const account = field(login, 'account'), password = field(login, 'password');
+    if (logins.blocked(address)) return reply({ ok: false, error: 'Too many tries, wait a minute' });
+    if (typeof account !== 'string' || typeof password !== 'string' || account.length > 100 || password.length > 200) return reply({ ok: false, error: 'Bad request' });
+    if (!passwordMatches(account, password)) {
+      logins.miss(address);
+      return reply({ ok: false, error: 'Wrong account or password' });
+    }
+    reply({ ok: true, token: issueToken() });
+  });
+
+  socket.on('admin:close', (req, reply) => {
+    if (typeof reply !== 'function') return;
+    if (!isAdmin(field(req, 'token'))) return reply({ ok: false, error: 'Admin login has expired, log in again' });
+    try {
+      const code = cleanCode(req);
+      const place = rooms.peek(code) ?? tables.peek(code) ?? gems.peek(code);
+      if (!place) throw new RoomError('Room not found');
+      place.close();
+      reply({ ok: true });
+    } catch (err) {
+      reply({ ok: false, error: err instanceof RoomError ? err.text : 'Something went wrong' });
+    }
+  });
 }

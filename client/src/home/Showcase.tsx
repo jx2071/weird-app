@@ -10,7 +10,7 @@ import { mainGlass } from '../ui/glass.ts';
  * The games on the home page, in scroll order. Each gets a section on the left and a 3D piece on the right.
  * A new game adds an entry here and a builder in pieces.ts.
  */
-export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem'];
+export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem', 'gems'];
 
 /**
  * Left: one screen per game, with its name and a Play button. Right: a sticky 3D stage.
@@ -26,11 +26,11 @@ export function Showcase() {
     let cancelled = false;
     // three.js and GSAP load after the text is on screen, and only on this page.
     void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), import('./stage.ts'), import('./pieces.ts')])
-      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece }]) => {
+      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece }]) => {
         if (cancelled || !root.current || !stageHost.current) return;
         gsap.registerPlugin(ScrollTrigger);
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece } satisfies Record<SiteGame, unknown>;
+        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece, gems: rubyPiece } satisfies Record<SiteGame, unknown>;
         const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still);
         const sections = [...root.current.querySelectorAll<HTMLElement>('.show')];
 
@@ -76,7 +76,7 @@ export function Showcase() {
       <div className="stage3d" ref={stageHost} aria-hidden="true" />
       <div className="shows">
         {SHOWCASE.map((game, i) => {
-          const title = game === 'holdem' ? t.holdem : text(game).title;
+          const title = game === 'holdem' ? t.holdem : game === 'gems' ? t.gems.name : text(game).title;
           return (
             <section key={game} className="show" aria-labelledby={`show-${game}`}>
               <p className="reveal count">{String(i + 1).padStart(2, '0')} / {String(SHOWCASE.length).padStart(2, '0')}</p>

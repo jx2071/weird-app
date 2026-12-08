@@ -7,7 +7,7 @@ import { createApp } from './app.ts';
 import { Room } from './rooms/Room.ts';
 
 const at = (c: number, r: number) => r * 9 + c;
-const rules = { allowUndo: true, allowSpectators: true, timer: false, secondsPerTurn: 30 };
+const rules = { allowUndo: true, allowSpectators: true, timer: false, secondsPerTurn: 30, listed: true };
 
 describe('Room', () => {
   let room: Room; let emptied: boolean; let removed: string[];

@@ -4,6 +4,7 @@ import { BRAND } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
 import { FlipCard, type Deal } from './PlayingCard.tsx';
+import { BOARD_GAP, FLY, HOLE_GAP, RUN_GAP, SETTLE } from './timing.ts';
 
 type Point = [number, number];
 
@@ -174,8 +175,6 @@ function useAward(table: TableView, felt: React.RefObject<HTMLDivElement | null>
   return award;
 }
 
-/** Timings of the deal, in ms. FLY matches the flight in the CSS. */
-const FLY = 380, HOLE_GAP = 90, BOARD_GAP = 110, RUN_GAP = 600, SETTLE = 140;
 
 /**
  * What this page has already shown of the hand, so only cards that arrive while it watches are dealt:

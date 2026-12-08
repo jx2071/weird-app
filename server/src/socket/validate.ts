@@ -1,4 +1,4 @@
-import { BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -42,19 +42,25 @@ export function cleanPlace(v: unknown): { key: number; to: Side | null } {
   if (!Number.isInteger(key) || (to !== 'red' && to !== 'black' && to !== null)) throw new RoomError('Bad request');
   return { key: key as number, to };
 }
+/** Public or private. A page from before the setting existed sends nothing, which means public. */
+function cleanListed(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (typeof v !== 'boolean') throw new RoomError('Bad request');
+  return v;
+}
 export function cleanRules(v: unknown): RoomRules {
-  const { allowUndo, allowSpectators, timer, secondsPerTurn: s } = record(v);
+  const { allowUndo, allowSpectators, timer, secondsPerTurn: s, listed } = record(v);
   if (typeof allowUndo !== 'boolean' || typeof allowSpectators !== 'boolean' || typeof timer !== 'boolean') throw new RoomError('Bad request');
   if (!Number.isInteger(s) || (s as number) < MIN_SECONDS || (s as number) > MAX_SECONDS) throw new RoomError('Time per turn must be 10 to 600 seconds');
-  return { allowUndo, allowSpectators, timer, secondsPerTurn: s as number };
+  return { allowUndo, allowSpectators, timer, secondsPerTurn: s as number, listed: cleanListed(listed) };
 }
 /** A table's stakes, each one of the choices offered. Missing on create means the defaults. */
 export function cleanTableSettings(v: unknown): TableSettings {
-  const { seats, stack, bigBlind, rebuy, multiRun, straddle, casual } = record(v);
+  const { seats, stack, bigBlind, rebuy, multiRun, straddle, casual, listed } = record(v);
   const among = (list: readonly number[], n: unknown): n is number => list.includes(n as number);
   if (!among(SEAT_COUNTS, seats) || !among(STACKS, stack) || !among(BIG_BLINDS, bigBlind)) throw new RoomError('Bad request');
   if (typeof rebuy !== 'boolean' || typeof multiRun !== 'boolean' || typeof straddle !== 'boolean' || typeof casual !== 'boolean') throw new RoomError('Bad request');
-  return { seats, stack, bigBlind, rebuy, multiRun, straddle, casual };
+  return { seats, stack, bigBlind, rebuy, multiRun, straddle, casual, listed: cleanListed(listed) };
 }
 export function cleanSeat(v: unknown): number {
   if (!Number.isInteger(v)) throw new RoomError('Bad request');
@@ -70,4 +76,39 @@ export function cleanAction(v: unknown): PokerAction {
 export function cleanCount(v: unknown): number {
   if (!Number.isInteger(v)) throw new RoomError('Bad request');
   return v as number;
+}
+
+export function cleanGemsSettings(v: unknown): GemsSettings {
+  const { seats, target, listed } = record(v);
+  const among = (list: readonly number[], n: unknown): n is number => list.includes(n as number);
+  if (!among(GEM_SEATS, seats) || !among(TARGETS, target)) throw new RoomError('Bad request');
+  return { seats, target, listed: cleanListed(listed) };
+}
+/** A gems move, by shape only: the game checks it against the rules. */
+export function cleanGemsAction(v: unknown): GemsAction {
+  const a = record(v);
+  const id = (x: unknown) => { if (typeof x !== 'string' || x.length > 8) throw new RoomError('Bad request'); return x; };
+  switch (a.type) {
+    case 'take': {
+      if (!Array.isArray(a.gems) || a.gems.length > 3 || !a.gems.every(g => GEMS.includes(g as Gem))) throw new RoomError('Bad request');
+      return { type: 'take', gems: a.gems as Gem[] };
+    }
+    case 'reserve': return { type: 'reserve', card: id(a.card) };
+    case 'buy': return { type: 'buy', card: id(a.card) };
+    case 'patron': return { type: 'patron', id: id(a.id) };
+    case 'reserveTop':
+      if (!TIERS.includes(a.tier as never)) throw new RoomError('Bad request');
+      return { type: 'reserveTop', tier: a.tier as 1 | 2 | 3 };
+    case 'discard': {
+      const t = record(a.tokens);
+      const out = {} as Tokens;
+      for (const k of TOKENS) {
+        if (!Number.isInteger(t[k]) || (t[k] as number) < 0) throw new RoomError('Bad request');
+        out[k] = t[k] as number;
+      }
+      return { type: 'discard', tokens: out };
+    }
+    case 'pass': return { type: 'pass' };
+    default: throw new RoomError('Bad request');
+  }
 }

@@ -6,3 +6,5 @@ export * from './protocol.ts';
 export * from './chess.ts';
 export * from './poker.ts';
 export * from './cards.ts';
+export * from './gems.ts';
+export * from './gemsDeck.ts';

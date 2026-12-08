@@ -23,4 +23,6 @@ export class TableManager {
     return table;
   }
   peek(code: string) { return this.tables.get(code); }
+  /** Every open room, for the status page. */
+  all() { return [...this.tables.values()]; }
 }

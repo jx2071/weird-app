@@ -44,5 +44,11 @@ export const MESSAGES = {
   'Buying back in is not allowed': '此牌桌不允許補充籌碼',
   'You can buy back in once you have fewer chips than the start': '籌碼少於起始籌碼時才能補充',
   'Buy back in between hands': '請在牌局之間補充籌碼',
+  'You cannot afford that card': '寶石不夠，買不起這張卡',
+  'Two connected players are needed to start': '需要兩位在線玩家入座才能開始',
+  'An admin closed this room': '管理員已關閉此房間',
+  'Wrong account or password': '帳號或密碼錯誤',
+  'Too many tries, wait a minute': '嘗試次數過多，請稍等一分鐘',
+  'Admin login has expired, log in again': '管理員登入已過期，請重新登入',
 } as const;
 export type Message = keyof typeof MESSAGES;

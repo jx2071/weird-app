@@ -21,7 +21,8 @@ export function WaitingRoom({ room }: { room: LiveRoom }) {
           <RoomRulesForm rules={room.rules} watching={room.spectators.length} youWatch={room.you === null} onChange={rules => socket.emit('room:rules', rules)} />
           <GlassButton material="tinted" size="lg" className={`${mainGlass} w-full`} disabled={!ready} onClick={() => socket.emit('game:start')}>{ready ? t.start : t.needTwo}</GlassButton>
         </> : <>
-          <dl><dt>{t.undo}</dt><dd>{room.rules.allowUndo ? t.allowed : t.notAllowed}</dd>
+          <dl><dt>{t.visibility}</dt><dd>{room.rules.listed ? t.publicRoom : t.privateRoom}</dd>
+            <dt>{t.undo}</dt><dd>{room.rules.allowUndo ? t.allowed : t.notAllowed}</dd>
             <dt>{t.spectators}</dt><dd>{room.rules.allowSpectators ? t.allowed : t.notAllowed}</dd>
             <dt>{t.timerRule}</dt><dd>{room.rules.timer ? t.eachTurn(t.seconds(room.rules.secondsPerTurn)) : t.off}</dd></dl>
           <p className="waithost" role="status">{t.waitHost}</p>

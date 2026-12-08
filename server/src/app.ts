@@ -10,7 +10,8 @@ export function createApp() {
   const dist = fileURLToPath(new URL('../../client/dist', import.meta.url));
   const files = existsSync(dist) ? sirv(dist, { single: true }) : null;
   const http = createServer((req, res) => {
-    const notFound = () => { res.statusCode = 404; res.end('Not found'); };
+    // Never let Cloudflare or the browser keep a 404: one served mid-deploy would outlive the fix.
+    const notFound = () => { res.statusCode = 404; res.setHeader('Cache-Control', 'no-store'); res.end('Not found'); };
     if (req.url === '/health') res.end('ok');
     else if (files) files(req, res, notFound);
     else notFound();

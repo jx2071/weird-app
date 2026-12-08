@@ -7,7 +7,7 @@ import { NameEditor } from '../components/NameEditor.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
 import { identity } from '../hooks/usePlayer.ts';
 import { useText } from '../lib/i18n.ts';
-import { BRAND, POKER_ART, faceOf } from '../lib/art.ts';
+import { BRAND, GEMS_ART, POKER_ART, faceOf } from '../lib/art.ts';
 import { roomPath, type SiteGame } from '../lib/paths.ts';
 import { socket } from '../lib/socket.ts';
 import { mainGlass } from '../ui/glass.ts';
@@ -26,7 +26,9 @@ export function HomePage({ game }: { game: SiteGame }) {
     try {
       const reply: JoinReply = game === 'holdem'
         ? await socket.timeout(8000).emitWithAck('table:create', identity())
-        : await socket.timeout(8000).emitWithAck('room:create', { ...identity(), game });
+        : game === 'gems'
+          ? await socket.timeout(8000).emitWithAck('gems:create', identity())
+          : await socket.timeout(8000).emitWithAck('room:create', { ...identity(), game });
       if (reply.ok) { navigate(roomPath(game, reply.code)); return; }
       setError(reply.error);
     } catch {
@@ -36,20 +38,21 @@ export function HomePage({ game }: { game: SiteGame }) {
     setBusy(false);
   };
 
-  const poker = game === 'holdem';
-  const art = poker ? POKER_ART : [faceOf(game, 'red'), faceOf(game, 'black')];
+  const poker = game === 'holdem', gems = game === 'gems';
+  const tabled = poker || gems;
+  const art = game === 'holdem' ? POKER_ART : game === 'gems' ? GEMS_ART : [faceOf(game, 'red'), faceOf(game, 'black')];
   return (
     <div className="ink" data-theme="dark">
       <SiteHeader brand={BRAND[game]} />
       <main className="lobby">
         <div className="pitch">
-          <div className={poker ? 'pair cards' : 'pair'} aria-hidden="true">{art.map(src => <img key={src} src={src} alt="" />)}</div>
-          <h1>{poker ? t.pokerTitle : t.homeTitle}</h1>
-          <p>{poker ? t.pokerNote : t.homeNote}</p>
+          <div className={poker ? 'pair cards' : gems ? 'pair stones' : 'pair'} aria-hidden="true">{art.map(src => <img key={src} src={src} alt="" />)}</div>
+          <h1>{tabled ? t.pokerTitle : t.homeTitle}</h1>
+          <p>{poker ? t.pokerNote : gems ? t.gems.note : t.homeNote}</p>
         </div>
         <div className="form">
           <NameEditor />
-          <GlassButton material="tinted" size="lg" className={`${mainGlass} w-full`} disabled={busy} onClick={create}>{poker ? (busy ? t.creatingTable : t.createTable) : busy ? t.creating : t.createRoom}</GlassButton>
+          <GlassButton material="tinted" size="lg" className={`${mainGlass} w-full`} disabled={busy} onClick={create}>{tabled ? (busy ? t.creatingTable : t.createTable) : busy ? t.creating : t.createRoom}</GlassButton>
           <p className="or"><span>{t.or}</span></p>
           <JoinRoomForm onJoin={code => navigate(roomPath(game, code))} />
           {error && <p className="error" role="alert">{error === 'offline' ? t.noServer : t.server(error)}</p>}

@@ -16,4 +16,11 @@ export const config = {
   /** How long the table waits on a player to act who has gone offline. */
   offlineActMs: 3_000,
   betweenHandsMs: 5_000,
+  /** The admin account. The password is stored only as `salt.hash` (scrypt, 32 bytes, base64url). Either can be set from the environment. */
+  adminAccount: process.env.ADMIN_ACCOUNT ?? '',
+  adminPasswordHash: process.env.ADMIN_PASSWORD_HASH ?? '',
+  /** How long an admin login lasts. */
+  adminTokenMs: 7 * 24 * 60 * 60_000,
+  /** Admin login attempts allowed from one address per minute. */
+  maxAdminTries: 5,
 };

@@ -244,3 +244,46 @@ export const pokerPiece: PieceBuilder = () => {
   holder.scale.setScalar(1);
   return holder;
 };
+
+/**
+ * Gems: one cut ruby, a round brilliant seen a little from above. Built facet by facet (table, crown, girdle,
+ * pavilion, culet) with flat normals, in a deep red that lets light through like glass.
+ */
+export const rubyPiece: PieceBuilder = () => {
+  const ring = (n: number, r: number, y: number, turn = 0) =>
+    Array.from({ length: n }, (_, i) => new THREE.Vector3(r * Math.cos((i / n) * Math.PI * 2 + turn), y, r * Math.sin((i / n) * Math.PI * 2 + turn)));
+  const table = ring(8, 0.56, 0.42), top = ring(16, 1, 0.06), low = ring(16, 1, -0.02), mid = ring(8, 0.52, -0.52);
+  const crown = new THREE.Vector3(0, 0.42, 0), culet = new THREE.Vector3(0, -1.02, 0);
+  const tris: THREE.Vector3[] = [];
+  const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => tris.push(a, b, c);
+  for (let k = 0; k < 8; k++) {
+    const t0 = table[k]!, t1 = table[(k + 1) % 8]!, m0 = mid[k]!, m1 = mid[(k + 1) % 8]!;
+    const g = (j: number) => top[(2 * k + j) % 16]!, b = (j: number) => low[(2 * k + j) % 16]!;
+    tri(crown, t1, t0);
+    // Crown: a kite between two table corners and three girdle points.
+    tri(t0, g(1), g(0)); tri(t0, t1, g(1)); tri(t1, g(2), g(1));
+    // Pavilion: the mirror of it below, down to the point.
+    tri(m0, b(0), b(1)); tri(m0, b(1), m1); tri(m1, b(1), b(2));
+    tri(culet, m0, m1);
+  }
+  for (let j = 0; j < 16; j++) {
+    const a = top[j]!, b = top[(j + 1) % 16]!, c = low[j]!, d = low[(j + 1) % 16]!;
+    tri(a, b, c); tri(b, d, c);
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(tris);
+  geometry.computeVertexNormals();
+  const stone = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
+    color: 0xb0102a, emissive: 0x4a0410, roughness: 0.06, metalness: 0.1, transmission: 0.2, thickness: 1.2, ior: 1.77,
+    attenuationColor: new THREE.Color(0x6a0414), attenuationDistance: 0.6, clearcoat: 1, clearcoatRoughness: 0.02,
+    specularIntensity: 1, specularColor: new THREE.Color(0xffc2cc), envMapIntensity: 2.2, side: THREE.DoubleSide,
+  }));
+  // Centred on its middle, and tilted toward the camera so the table and the crown's facets catch the light.
+  stone.position.y = 0.3;
+  const tilt = new THREE.Group();
+  tilt.add(stone);
+  tilt.rotation.x = 0.55;
+  const holder = new THREE.Group();
+  holder.add(tilt);
+  holder.scale.setScalar(1.15);
+  return holder;
+};

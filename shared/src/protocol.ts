@@ -2,14 +2,16 @@ import type { Message } from './messages.ts';
 import type { ChessBoard, PromoteTo } from './chess.ts';
 import type { Board, Side } from './types.ts';
 import type { PokerAction, TableSettings, TableView } from './poker.ts';
+import type { GemsAction, GemsSettings, GemsView } from './gems.ts';
 
 export type GameId = 'xiangqi' | 'chess';
 export const GAMES: readonly GameId[] = ['xiangqi', 'chess'];
 /** A move in either game. Squares are numbered by each game's board; `promote` is chess only. */
 export interface Move { from: number; to: number; promote?: PromoteTo }
 
-export interface RoomRules { allowUndo: boolean; allowSpectators: boolean; timer: boolean; secondsPerTurn: number }
-export const DEFAULT_RULES: RoomRules = { allowUndo: true, allowSpectators: true, timer: false, secondsPerTurn: 60 };
+/** `listed` puts the room on the public list of open rooms; off, it is private and only its code lets people in. */
+export interface RoomRules { allowUndo: boolean; allowSpectators: boolean; timer: boolean; secondsPerTurn: number; listed: boolean }
+export const DEFAULT_RULES: RoomRules = { allowUndo: true, allowSpectators: true, timer: false, secondsPerTurn: 60, listed: true };
 export const MIN_SECONDS = 10;
 export const MAX_SECONDS = 600;
 export const DEFAULT_NAME = 'Momo';
@@ -50,6 +52,27 @@ export interface XiangqiView extends RoomBase { game: 'xiangqi'; board: Board }
 export interface ChessView extends RoomBase { game: 'chess'; board: ChessBoard; castling: string; ep: number | null }
 export type RoomView = XiangqiView | ChessView;
 
+/** Every kind of place on the site: the two-player board rooms, and the poker and gems tables. */
+export type PlaceKind = GameId | 'holdem' | 'gems';
+/** One open room as the status page lists it. */
+export interface RoomSummary {
+  kind: PlaceKind;
+  code: string;
+  phase: Phase;
+  /** People in seats, and how many seats there are. */
+  players: number;
+  seats: number;
+  watching: number;
+  host: string;
+  /** Private rooms are only listed for an admin. */
+  listed: boolean;
+  /** No clock on turns: a board room with its timer off, or a casual poker table. Gems is always casual. */
+  casual: boolean;
+}
+export type RoomsReply = { admin: boolean; rooms: RoomSummary[] };
+export type AdminReply = { ok: true; token: string } | { ok: false; error: Message };
+export type DoneReply = { ok: true } | { ok: false; error: Message };
+
 export interface Identity { playerId: string; name: string }
 export type JoinReply = { ok: true; code: string } | { ok: false; error: Message };
 
@@ -89,6 +112,23 @@ export interface ClientEvents {
   'table:rebuy': () => void;
   /** At a casual table, put in your blind for the next hand. */
   'table:blind': () => void;
+
+  /** Gems tables. Seats are fixed while a game is played; the host starts each game. */
+  'gems:create': (who: Identity & { settings?: GemsSettings }, reply: (r: JoinReply) => void) => void;
+  'gems:join': (who: Identity & { code: string }, reply: (r: JoinReply) => void) => void;
+  'gems:leave': () => void;
+  'gems:sit': (seat: number) => void;
+  'gems:stand': () => void;
+  'gems:settings': (settings: GemsSettings) => void;
+  'gems:rename': (name: string) => void;
+  'gems:start': () => void;
+  'gems:act': (action: GemsAction) => void;
+
+  /** The status page: open rooms. An admin token, when valid, also lists private rooms. */
+  'rooms:list': (who: { token?: string }, reply: (r: RoomsReply) => void) => void;
+  'admin:login': (login: { account: string; password: string }, reply: (r: AdminReply) => void) => void;
+  /** An admin closes a room: everyone in it is sent away. */
+  'admin:close': (req: { token: string; code: string }, reply: (r: DoneReply) => void) => void;
 }
 
 export interface ServerEvents {
@@ -97,4 +137,5 @@ export interface ServerEvents {
   /** You are no longer connected to this room, and why. */
   'room:removed': (message: Message) => void;
   'table:state': (table: TableView) => void;
+  'gems:state': (table: GemsView) => void;
 }

@@ -22,5 +22,7 @@ export class RoomManager {
     return room;
   }
   peek(code: string) { return this.rooms.get(code); }
+  /** Every open room, for the status page. */
+  all() { return [...this.rooms.values()]; }
   get size() { return this.rooms.size; }
 }

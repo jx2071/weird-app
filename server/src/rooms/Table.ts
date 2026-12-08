@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import {
   DEFAULT_TABLE, newDeck, shuffle,
   type HandView, type LastHand, type Message, type PokerAction, type TablePerson, type TableSeat, type TableSettings, type TableView,
+  type RoomSummary,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
 import { Hand } from '../poker/Hand.ts';
@@ -478,6 +479,27 @@ export class Table {
   }
 
   /** Everyone connected, with what each of them is told. */
+  /** This room as the status page lists it. */
+  summary(): RoomSummary {
+    return {
+      kind: 'holdem', code: this.code, phase: this.phase,
+      players: this.seated.length, seats: this.settings.seats, watching: this.watchers.length,
+      host: this.members.find(m => m.id === this.hostId)?.name ?? '', listed: this.settings.listed, casual: this.settings.casual,
+    };
+  }
+
+  /** An admin closes the room: everyone here is sent away, every timer stops, and the room is gone. */
+  close() {
+    for (const m of this.members) {
+      if (m.holdTimer) clearTimeout(m.holdTimer);
+      if (m.socketId) this.hooks.onRemoved(m.socketId, 'An admin closed this room');
+    }
+    this.members = [];
+    if (this.clock) clearTimeout(this.clock);
+    if (this.nextDeal) clearTimeout(this.nextDeal);
+    this.hooks.onEmpty(this);
+  }
+
   audience() {
     return this.members.flatMap(m => (m.socketId ? [{ socketId: m.socketId, view: this.viewFor(m.id) }] : []));
   }
