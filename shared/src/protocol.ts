@@ -1,8 +1,10 @@
 import type { Message } from './messages.ts';
+import type { ChatMessage } from './chat.ts';
 import type { ChessBoard, PromoteTo } from './chess.ts';
 import type { Board, Side } from './types.ts';
 import type { PokerAction, TableSettings, TableView } from './poker.ts';
 import type { GemsAction, GemsSettings, GemsView } from './gems.ts';
+import type { MahjongAction, MahjongSettings, MahjongView } from './mahjong.ts';
 
 export type GameId = 'xiangqi' | 'chess';
 export const GAMES: readonly GameId[] = ['xiangqi', 'chess'];
@@ -53,7 +55,7 @@ export interface ChessView extends RoomBase { game: 'chess'; board: ChessBoard; 
 export type RoomView = XiangqiView | ChessView;
 
 /** Every kind of place on the site: the two-player board rooms, and the poker and gems tables. */
-export type PlaceKind = GameId | 'holdem' | 'gems';
+export type PlaceKind = GameId | 'holdem' | 'gems' | 'mahjong';
 /** One open room as the status page lists it. */
 export interface RoomSummary {
   kind: PlaceKind;
@@ -85,6 +87,12 @@ export interface ClientEvents {
   /** The host seats someone, or sends them to watch (null). Swaps with whoever is there. */
   'room:place': (move: { key: number; to: Side | null }) => void;
   'room:rules': (rules: RoomRules) => void;
+  /** Say something in the room or table you are in. Everyone there gets it as `chat:message`. */
+  'chat:send': (text: string) => void;
+  /** The room's recent messages, oldest first. */
+  'chat:history': (reply: (messages: ChatMessage[]) => void) => void;
+  /** The host removes someone who has been away, by their key. */
+  'room:remove': (key: number) => void;
   'player:rename': (name: string) => void;
   'game:start': () => void;
   'game:move': (move: Move) => void;
@@ -102,6 +110,8 @@ export interface ClientEvents {
   /** Get up and watch. */
   'table:stand': () => void;
   'table:settings': (settings: TableSettings) => void;
+  /** The host removes someone who has been away, by their key. */
+  'table:remove': (key: number) => void;
   'table:rename': (name: string) => void;
   /** The host deals the first hand. Later hands follow by themselves. */
   'table:start': () => void;
@@ -120,9 +130,28 @@ export interface ClientEvents {
   'gems:sit': (seat: number) => void;
   'gems:stand': () => void;
   'gems:settings': (settings: GemsSettings) => void;
+  /** The host removes someone who has been away, by their key. */
+  'gems:remove': (key: number) => void;
   'gems:rename': (name: string) => void;
   'gems:start': () => void;
   'gems:act': (action: GemsAction) => void;
+
+  /** Mahjong tables: four seats, fixed during a match. */
+  'mj:create': (who: Identity & { settings?: MahjongSettings }, reply: (r: JoinReply) => void) => void;
+  'mj:join': (who: Identity & { code: string }, reply: (r: JoinReply) => void) => void;
+  'mj:leave': () => void;
+  'mj:sit': (seat: number) => void;
+  'mj:stand': () => void;
+  'mj:settings': (settings: MahjongSettings) => void;
+  /** The host removes someone who has been away, by their key. */
+  'mj:remove': (key: number) => void;
+  'mj:rename': (name: string) => void;
+  'mj:start': () => void;
+  'mj:act': (action: MahjongAction) => void;
+  /** As a watcher, ask the player in this seat to see their hand. */
+  'mj:peek': (seat: number) => void;
+  /** As a player, answer a watcher (by key) who asked to see your hand, or take back a yes with allow false. */
+  'mj:peekAnswer': (answer: { key: number; allow: boolean }) => void;
 
   /** The status page: open rooms. An admin token, when valid, also lists private rooms. */
   'rooms:list': (who: { token?: string }, reply: (r: RoomsReply) => void) => void;
@@ -138,4 +167,6 @@ export interface ServerEvents {
   'room:removed': (message: Message) => void;
   'table:state': (table: TableView) => void;
   'gems:state': (table: GemsView) => void;
+  'mj:state': (table: MahjongView) => void;
+  'chat:message': (message: ChatMessage) => void;
 }

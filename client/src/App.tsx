@@ -7,6 +7,7 @@ import { LandingPage } from './pages/LandingPage.tsx';
 import { RoomPage } from './pages/RoomPage.tsx';
 import { TablePage } from './pages/TablePage.tsx';
 import { GemsPage } from './pages/GemsPage.tsx';
+import { MahjongPage } from './pages/MahjongPage.tsx';
 import { StatusPage } from './pages/StatusPage.tsx';
 
 function RoomRoute({ game }: { game: GameId }) {
@@ -22,16 +23,22 @@ function GemsRoute() {
   return <GemsPage key={code} code={code} />;
 }
 
+function MahjongRoute() {
+  const { code = '' } = useParams();
+  return <MahjongPage key={code} code={code} />;
+}
+
 export function App() {
   useText(); // redraw the tab title when the language changes
   const { pathname } = useLocation();
   const game = GAMES.find(g => pathname.startsWith(GAME_PATH[g]));
   const poker = pathname.startsWith(GAME_PATH.holdem);
   const gems = pathname.startsWith(GAME_PATH.gems);
+  const mahjong = pathname.startsWith(GAME_PATH.mahjong);
   const list = pathname === ROOMS_PATH;
   return (
     <>
-      <title>{game ? text(game).title : poker ? text().holdem : gems ? text().gems.name : list ? `${text().roomsTitle} · ${SITE}` : SITE}</title>
+      <title>{game ? text(game).title : poker ? text().holdem : gems ? text().gems.name : mahjong ? text().mj.name : list ? `${text().roomsTitle} · ${SITE}` : SITE}</title>
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path={ROOMS_PATH} element={<StatusPage />} />
@@ -43,6 +50,8 @@ export function App() {
         <Route path={roomPath('holdem', ':code')} element={<TableRoute />} />
         <Route path={GAME_PATH.gems} element={<HomePage game="gems" />} />
         <Route path={roomPath('gems', ':code')} element={<GemsRoute />} />
+        <Route path={GAME_PATH.mahjong} element={<HomePage game="mahjong" />} />
+        <Route path={roomPath('mahjong', ':code')} element={<MahjongRoute />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

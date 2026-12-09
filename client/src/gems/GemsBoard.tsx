@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  HAND_LIMIT, RESERVE_LIMIT, TIERS, TOKENS, canTake, noTokens, payment, tokenCount,
-  type Gem, type GemCard, type GemsAction, type GemsPlayer, type GemsView, type Tier, type Token, type Tokens,
+  GEMS, HAND_LIMIT, RESERVE_LIMIT, TIERS, TOKENS, canTake, noTokens, payment, tokenCount,
+  type Gem, type GemCard, type Gems, type GemsAction, type GemsPlayer, type GemsView, type Tier, type Token, type Tokens,
 } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useText } from '../lib/i18n.ts';
@@ -9,7 +9,33 @@ import { socket } from '../lib/socket.ts';
 import { mainGlass, quietGlass } from '../ui/glass.ts';
 import { ArtDefs } from './CardArt.tsx';
 import { GemsMotion } from './GemsMotion.tsx';
+import { RemoveButton } from '../components/RemoveButton.tsx';
 import { GemCardBack, GemCardFace, Bonuses, PatronTile, TokenChip, useSpell } from './Pieces.tsx';
+
+/**
+ * What you would still need to buy a card you cannot afford, by colour. Gold stands in for any colour, so it is
+ * taken off the smallest shortfalls first, and what is left is what you are really missing.
+ */
+function shortfall(card: GemCard, tokens: Tokens, bonuses: Gems): Tokens {
+  const short = noTokens();
+  for (const g of GEMS) short[g] = Math.max(0, Math.max(0, card.cost[g] - bonuses[g]) - tokens[g]);
+  let gold = tokens.gold;
+  for (const g of [...GEMS].sort((a, b) => short[a] - short[b])) {
+    const use = Math.min(gold, short[g]);
+    short[g] -= use;
+    gold -= use;
+  }
+  return short;
+}
+
+/** What a card would cost you, as gems: each kind once with how many. */
+function PayChips({ pay }: { pay: Tokens }) {
+  return (
+    <span className="paychips" aria-hidden="true">
+      {TOKENS.filter(k => pay[k] > 0).map(k => <span key={k} className="paychip"><TokenChip gem={k} size={24} />×{pay[k]}</span>)}
+    </span>
+  );
+}
 
 type Pick = { card: GemCard; from: 'table' | 'reserve' } | { deck: Tier } | null;
 
@@ -45,9 +71,10 @@ function PlayerStrip({ p, view, onReserved, selected }: { p: GemsPlayer; view: G
       <div className="who">
         <b className="name">{p.name}{p.key === view.yourKey && t.you}</b>
         {!p.connected && <span className="away">{t.away}</span>}
+        <RemoveButton person={p} host={view.youAreHost} event="gems:remove" />
         <span className="score">{t.gems.points(p.points)}</span>
       </div>
-      <Bonuses bonuses={p.bonuses} />
+      <Bonuses bonuses={p.bonuses} bought={p.bought} />
       <TokenCounts tokens={p.tokens} />
       <div className="extras">
         {p.reserved.map((c, i) => c
@@ -72,8 +99,18 @@ export function GemsBoard({ view }: { view: GemsView }) {
   const [picked, setPicked] = useState<Gem[]>([]);
   const [pick, setPick] = useState<Pick>(null);
   const [back, setBack] = useState<Tokens>(noTokens());
-  // A new turn, or a new step of this one, starts with nothing chosen.
-  useEffect(() => { setPicked([]); setPick(null); setBack(noTokens()); }, [play.turnNumber, play.step]);
+  // A new turn, or a new step of this one, starts with no gems chosen. A card you picked ahead of your turn stays
+  // picked while it is still on the table or in your reserve.
+  useEffect(() => {
+    setPicked([]);
+    setBack(noTokens());
+    setPick(p => {
+      if (!p || !('card' in p)) return null;
+      const id = p.card.id;
+      const there = p.from === 'table' ? play.board.flat().some(c => c?.id === id) : !!me?.reserved.some(c => c?.id === id);
+      return there ? p : null;
+    });
+  }, [play.turnNumber, play.step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const acting = myTurn && play.step === 'act';
   const send = (action: GemsAction) => socket.emit('gems:act', action);
@@ -84,7 +121,13 @@ export function GemsBoard({ view }: { view: GemsView }) {
     if (next) setPicked(next);
     else if (picked.includes(g)) setPicked(picked.length === 2 && picked[0] === picked[1] ? [] : picked.filter(x => x !== g));
   };
-  const choose = (p: Pick) => { if (acting) { setPicked([]); setPick(p); } };
+  // Seated players can pick a card at any time to see what it costs; only your own turn can act on it.
+  const browsing = !!me && view.phase === 'playing' && !play.result;
+  const choose = (p: Pick) => {
+    if (!browsing || ('deck' in p! && !acting)) return;
+    setPicked([]);
+    setPick(cur => (cur && p && 'card' in cur && 'card' in p && cur.card.id === p.card.id ? null : p));
+  };
   const pickedCount = (g: Gem) => picked.filter(x => x === g).length;
   const selectedId = pick && 'card' in pick ? pick.card.id : null;
 
@@ -124,7 +167,7 @@ export function GemsBoard({ view }: { view: GemsView }) {
                 {play.decks[tier - 1] ? <GemCardBack tier={tier} count={play.decks[tier - 1]} /> : <div className="gcard empty" />}
               </button>
               {play.board[tier - 1]!.map((c, i) => c
-                ? <button key={c.id} type="button" data-card={c.id} className={`slot${selectedId === c.id ? ' picked' : ''}${acting && affordable(c) ? ' can' : ''}`} disabled={!acting}
+                ? <button key={c.id} type="button" data-card={c.id} className={`slot${selectedId === c.id ? ' picked' : ''}${acting && affordable(c) ? ' can' : ''}`} disabled={!browsing}
                     onClick={() => choose({ card: c, from: 'table' })}><GemCardFace card={c} /></button>
                 : <div key={`gap${i}`} className="slot"><div className="gcard empty" /></div>)}
             </div>
@@ -150,47 +193,55 @@ export function GemsBoard({ view }: { view: GemsView }) {
         {status}{play.finalRound && !play.result && <span className="final">{t.gems.finalRound}</span>}
       </p>
 
-      {myTurn && (
+      {browsing && (
         <div className="gaction">
-          {play.step === 'act' && picked.length > 0 && (<>
+          {!myTurn && !(pick && 'card' in pick) && <span className="ghint">{t.gems.previewHint}</span>}
+          {myTurn && play.step === 'act' && picked.length > 0 && (<>
             <span className="ghint">{picked.map((g, i) => <TokenChip key={i} gem={g} size={28} />)}</span>
             <GlassButton material="tinted" className={mainGlass} disabled={!canTake(picked, play.bank)} onClick={() => send({ type: 'take', gems: picked })}>{t.gems.take}</GlassButton>
             <GlassButton material="tinted" className={quietGlass} onClick={() => setPicked([])}>{t.gems.clear}</GlassButton>
           </>)}
-          {play.step === 'act' && pick && 'card' in pick && (() => {
+          {(play.step === 'act' || !myTurn) && pick && 'card' in pick && (() => {
             const pay = payment(pick.card, me!.tokens, me!.bonuses);
             return (<>
-              <span className="ghint">{pay ? (tokenCount(pay) ? t.gems.payWith(spell(pay)) : t.gems.free) : t.gems.cantAfford}</span>
-              <GlassButton material="tinted" className={mainGlass} disabled={!pay} onClick={() => send({ type: 'buy', card: pick.card.id })}>{t.gems.buy}</GlassButton>
+              {pay
+                ? (tokenCount(pay)
+                  ? <span className="ghint pay" aria-label={t.gems.payWith(spell(pay))}>{t.gems.pay}<PayChips pay={pay} /></span>
+                  : <span className="ghint">{t.gems.free}</span>)
+                : (() => {
+                  const short = shortfall(pick.card, me!.tokens, me!.bonuses);
+                  return <span className="ghint pay" aria-label={t.gems.missingLabel(spell(short))}>{t.gems.missing}<PayChips pay={short} /></span>;
+                })()}
+              <GlassButton material="tinted" className={mainGlass} disabled={!pay || !acting} onClick={() => send({ type: 'buy', card: pick.card.id })}>{t.gems.buy}</GlassButton>
               {pick.from === 'table' && (
-                <GlassButton material="tinted" className={quietGlass} disabled={me!.reserved.length >= RESERVE_LIMIT}
+                <GlassButton material="tinted" className={quietGlass} disabled={!acting || me!.reserved.length >= RESERVE_LIMIT}
                   onClick={() => send({ type: 'reserve', card: pick.card.id })}>{t.gems.reserve}</GlassButton>
               )}
             </>);
           })()}
-          {play.step === 'act' && pick && 'deck' in pick && (
+          {myTurn && play.step === 'act' && pick && 'deck' in pick && (
             <GlassButton material="tinted" className={mainGlass} disabled={me!.reserved.length >= RESERVE_LIMIT}
               onClick={() => send({ type: 'reserveTop', tier: pick.deck })}>{t.gems.reserveTop}</GlassButton>
           )}
-          {play.step === 'act' && !pick && picked.length === 0 && (
+          {myTurn && play.step === 'act' && !pick && picked.length === 0 && (
             view.youCanPass
               ? <><span className="ghint">{t.gems.stuck}</span><GlassButton material="tinted" className={mainGlass} onClick={() => send({ type: 'pass' })}>{t.gems.pass}</GlassButton></>
               : <span className="ghint">{t.gems.pickHint}</span>
           )}
-          {play.step === 'discard' && (<>
+          {myTurn && play.step === 'discard' && (<>
             <span className="ghint">{t.gems.discardAsk(extra)}</span>
             <TokenCounts tokens={me!.tokens} picked={back} onPick={k => tokenCount(back) < extra && setBack({ ...back, [k]: back[k] + 1 })} />
             <GlassButton material="tinted" className={mainGlass} disabled={tokenCount(back) !== extra} onClick={() => send({ type: 'discard', tokens: back })}>{t.gems.giveBack}</GlassButton>
             <GlassButton material="tinted" className={quietGlass} onClick={() => setBack(noTokens())}>{t.gems.clear}</GlassButton>
           </>)}
-          {play.step === 'patron' && <span className="ghint">{t.gems.patronAsk}</span>}
+          {myTurn && play.step === 'patron' && <span className="ghint">{t.gems.patronAsk}</span>}
         </div>
       )}
 
       <div className="gplayers">
         {players.map(p => (
           <PlayerStrip key={p.seat} p={p} view={view} selected={selectedId}
-            onReserved={p.key === view.yourKey && acting ? c => choose({ card: c, from: 'reserve' }) : undefined} />
+            onReserved={p.key === view.yourKey && browsing ? c => choose({ card: c, from: 'reserve' }) : undefined} />
         ))}
       </div>
     </div>

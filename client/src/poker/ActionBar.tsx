@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MAX_RUNS, evaluate, type PokerAction, type TableView, type YourMove } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useText } from '../lib/i18n.ts';
@@ -6,43 +6,52 @@ import { socket } from '../lib/socket.ts';
 import { PlayingCard } from './PlayingCard.tsx';
 import { mainGlass, quietGlass } from '../ui/glass.ts';
 
-/** Your choices when it is your turn: fold, check or call, and a bet or raise with quick amounts. */
-function Moves({ move, myBet }: { move: YourMove; myBet: number }) {
+/**
+ * Your choices: fold, check or call, and a bet or raise with quick amounts. They stay on screen all hand; off your
+ * turn the actions are disabled, but the amount can be set ahead, and it is kept when your turn comes.
+ */
+function Moves({ move, myBet, live, to, setTo, steps }: {
+  move: YourMove; myBet: number; live: boolean; to: number | null; setTo: (n: number | null) => void; steps: number[];
+}) {
   const t = useText();
   const current = myBet + move.toCall;
   const clamp = (n: number) => Math.round(Math.min(move.maxRaiseTo, Math.max(move.minRaiseTo, n)));
-  const [to, setTo] = useState(move.minRaiseTo);
+  const amount = clamp(to ?? move.minRaiseTo);
   // What is being typed in the amount box; shown as typed until it is left, then as the amount it stands for.
   const [typed, setTyped] = useState<string | null>(null);
-  const pick = (n: number) => { setTo(n); setTyped(null); };
+  const pick = (n: number) => { setTo(clamp(n)); setTyped(null); };
+  // A quick add starts from nothing the first time, then adds to whatever was chosen: +5, +5 makes 10.
+  const add = (n: number) => pick((to ?? 0) + n);
   // A pot-sized raise: call, then raise by everything in the middle after the call.
   const potRaise = (share: number) => clamp(current + (move.pot + move.toCall) * share);
   const allInOnly = move.minRaiseTo >= move.maxRaiseTo;
-  const act = (action: PokerAction) => socket.emit('table:act', action);
+  const act = (action: PokerAction) => { if (live) socket.emit('table:act', action); };
+  const sizing = move.canRaise && !allInOnly;
   return (
-    <div className="moves">
+    <div className={live ? 'moves' : 'moves idle'}>
       <div className="row">
-        {!move.canCheck && <GlassButton material="tinted" size="lg" className={quietGlass} onClick={() => act({ type: 'fold' })}>{t.fold}</GlassButton>}
-        <GlassButton material="tinted" size="lg" className={quietGlass} onClick={() => act({ type: move.canCheck ? 'check' : 'call' })}>
+        {!move.canCheck && <GlassButton material="tinted" size="lg" className={quietGlass} disabled={!live} onClick={() => act({ type: 'fold' })}>{t.fold}</GlassButton>}
+        <GlassButton material="tinted" size="lg" className={quietGlass} disabled={!live} onClick={() => act({ type: move.canCheck ? 'check' : 'call' })}>
           {move.canCheck ? t.checkMove : t.callN(move.toCall)}
         </GlassButton>
         {move.canRaise && (
-          <GlassButton material="tinted" size="lg" className={mainGlass} onClick={() => act({ type: 'raise', to: allInOnly ? move.maxRaiseTo : clamp(to) })}>
-            {allInOnly || clamp(to) === move.maxRaiseTo ? t.allIn : current === 0 ? t.betN(clamp(to)) : t.raiseToN(clamp(to))}
+          <GlassButton material="tinted" size="lg" className={mainGlass} disabled={!live} onClick={() => act({ type: 'raise', to: allInOnly ? move.maxRaiseTo : amount })}>
+            {allInOnly || amount === move.maxRaiseTo ? t.allIn : current === 0 ? t.betN(amount) : t.raiseToN(amount)}
           </GlassButton>
         )}
       </div>
-      {move.canRaise && !allInOnly && (
+      {sizing && (
         <div className="sizing">
           <div className="amount-row">
-            <input type="text" inputMode="numeric" className="amount" aria-label={t.amount} value={typed ?? String(clamp(to))}
+            <input type="text" inputMode="numeric" className="amount" aria-label={t.amount} value={typed ?? String(amount)}
               onChange={e => { const v = e.target.value.replace(/[^0-9]/g, ''); setTyped(v); if (v) setTo(Number(v)); }}
-              onBlur={() => setTyped(null)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onFocus={e => e.currentTarget.select()} />
-            <input type="range" aria-label={t.amount} min={move.minRaiseTo} max={move.maxRaiseTo} step={1} value={clamp(to)} onChange={e => pick(Number(e.target.value))} />
+              onBlur={() => { if (to !== null) setTo(clamp(to)); setTyped(null); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onFocus={e => e.currentTarget.select()} />
+            <input type="range" aria-label={t.amount} min={move.minRaiseTo} max={move.maxRaiseTo} step={1} value={amount} onChange={e => pick(Number(e.target.value))} />
           </div>
           <div className="presets">
+            {steps.map(n => <button key={`add${n}`} type="button" className="add" aria-label={t.addChips(n)} onClick={() => add(n)}>+{n}</button>)}
             {([[t.minBet, move.minRaiseTo], [t.halfPot, potRaise(0.5)], [t.potSize, potRaise(1)], [t.allIn, move.maxRaiseTo]] as const).map(([label, n]) => (
-              <button key={label} type="button" className={clamp(to) === n ? 'on' : ''} onClick={() => pick(n)}>{label}</button>
+              <button key={label} type="button" className={to !== null && amount === n ? 'on' : ''} onClick={() => pick(n)}>{label}</button>
             ))}
           </div>
         </div>
@@ -70,6 +79,9 @@ function PostBlind({ table }: { table: TableView }) {
 export function ActionBar({ table }: { table: TableView }) {
   const t = useText();
   const hand = table.hand;
+  // The amount you have chosen, or null for the smallest bet. A new hand or a new round of betting starts afresh.
+  const [to, setTo] = useState<number | null>(null);
+  useEffect(() => { setTo(null); }, [hand?.number, hand?.street]);
   const seat = table.yourSeat === null ? null : table.seats[table.yourSeat];
   if (!seat) return null;
   const board = hand?.boards[0] ?? [];
@@ -77,6 +89,13 @@ export function ActionBar({ table }: { table: TableView }) {
   const live = hand && !hand.result;
   const chooser = hand?.runChooser != null ? table.seats[hand.runChooser] : null;
   const showCards = cards.length === 2 && !seat.folded;
+  // Off your turn the moves stay in place, greyed, as they would be if nobody had bet yet.
+  const bb = table.settings.bigBlind;
+  const move: YourMove = table.you ?? {
+    toCall: 0, canCheck: true, canRaise: seat.stack > 0,
+    minRaiseTo: Math.min(seat.bet + bb, seat.bet + seat.stack), maxRaiseTo: seat.bet + seat.stack, pot: 0,
+  };
+  const steps = [...new Set([table.settings.stack / 40, table.settings.stack / 10].map(n => Math.max(1, Math.round(n))))];
   return (
     <div className={showCards ? 'actionbar with-cards' : 'actionbar'}>
       {showCards && (
@@ -86,9 +105,10 @@ export function ActionBar({ table }: { table: TableView }) {
         </aside>
       )}
       <div className="actions">
-      {table.you && <>
-        <p className="yourturn" role="status">{t.yourAction}</p>
-        <Moves key={`${hand?.number}-${hand?.street}-${table.you.toCall}-${table.you.minRaiseTo}`} move={table.you} myBet={seat.bet} />
+      {/* Once the table is playing, the moves stay on screen between turns and between hands. */}
+      {table.phase === 'playing' && <>
+        <p className={table.you ? 'yourturn' : 'yourturn waiting'} role="status">{table.you ? t.yourAction : ''}</p>
+        <Moves move={move} myBet={seat.bet} live={!!table.you} to={to} setTo={setTo} steps={steps} />
       </>}
       {hand?.runChooser === table.yourSeat && (
         <div className="runs">

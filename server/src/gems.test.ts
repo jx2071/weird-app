@@ -174,6 +174,41 @@ describe('GemsTable', () => {
     expect(() => table.sit('c', 1)).toThrow('The seats are fixed once the game starts');
   });
 
+  it('shows someone away only after two minutes; during a game the host can remove only them', () => {
+    table.join('c', 'Cy', 's3');
+    table.start('a');
+    const bKey = view('b').yourKey;
+    let changes = 0;
+    (table as unknown as { hooks: { onChange: () => void } }).hooks.onChange = () => { changes++; };
+    table.disconnect('b', 's2');
+    expect(view('a').seats[1]?.connected).toBe(true);
+    expect(() => table.remove('a', view('c').yourKey)).toThrow('During a game, only someone who has been away can be removed');
+    expect(() => table.remove('a', bKey)).toThrow('During a game, only someone who has been away can be removed');
+    changes = 0;
+    vi.advanceTimersByTime(config.awayMs);
+    expect(view('a').seats[1]?.connected).toBe(false);
+    expect(changes).toBeGreaterThan(0);
+    expect(() => table.remove('c', bKey)).toThrow('Only the host can remove someone');
+    table.remove('a', bKey);
+    expect(table.has('b')).toBe(false);
+    // Back within two minutes: never shown away.
+    table.disconnect('c', 's3');
+    vi.advanceTimersByTime(config.awayMs - 1);
+    table.join('c', 'Cy', 's9');
+    vi.advanceTimersByTime(config.awayMs);
+    expect(view('a').seats[2]).toMatchObject({ name: 'Cy', connected: true });
+  });
+
+  it('lets the host remove anyone before the game, and tells them', () => {
+    const removed: string[] = [];
+    (table as unknown as { hooks: { onRemoved: (s: string) => void } }).hooks.onRemoved = s => { removed.push(s); };
+    table.join('c', 'Cy', 's3');
+    expect(() => table.remove('a', view('a').yourKey)).toThrow('That person is not here');
+    table.remove('a', view('c').yourKey);
+    expect(table.has('c')).toBe(false);
+    expect(removed).toEqual(['s3']);
+  });
+
   it('needs two connected players to start', () => {
     table.leave('b');
     expect(() => table.start('a')).toThrow('Two connected players are needed to start');
@@ -199,6 +234,8 @@ describe('GemsTable', () => {
     const first = view('a').play!.turn === 0 ? 'a' : 'b';
     table.disconnect(first, first === 'a' ? 's1' : 's2');
     vi.advanceTimersByTime(config.offlineActMs);
+    expect(view(first === 'a' ? 'b' : 'a').play!.last).toBeNull();
+    vi.advanceTimersByTime(config.awayMs);
     expect(view(first === 'a' ? 'b' : 'a').play!.last?.kind).toBe('pass');
     table.join(first, 'Back', 's9');
     expect(view(first).yourSeat).not.toBeNull();

@@ -287,3 +287,51 @@ export const rubyPiece: PieceBuilder = () => {
   holder.scale.setScalar(1.15);
   return holder;
 };
+
+/** The face of a mahjong tile: ivory with one character, drawn again once the brush font has loaded. */
+function tileFace(char: string, color: string) {
+  const w = 600, h = 800;
+  let paint = () => {};
+  const texture = canvasTexture(w, h, g => {
+    paint = () => {
+      const glaze = g.createLinearGradient(0, 0, 0, h);
+      glaze.addColorStop(0, '#fbf7ec');
+      glaze.addColorStop(1, '#ece3cf');
+      g.fillStyle = glaze;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = color;
+      g.font = `400 ${h * 0.56}px ${BRUSH}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(char, w / 2, h * 0.52);
+    };
+    paint();
+  });
+  void document.fonts.load(`400 64px ${BRUSH}`, char).finally(() => { paint(); texture.needsUpdate = true; });
+  return texture;
+}
+
+/** Mahjong: a 中 tile standing up, ivory in front and jade behind, its edges softly rounded. */
+export const mahjongPiece: PieceBuilder = () => {
+  const group = new THREE.Group();
+  const w = 1.2, h = 1.62, r = 0.14;
+  const shape = cardShape(w, h, r);
+  const bevel = { bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 5, curveSegments: 12 };
+  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.46, ...bevel }), ivory());
+  group.add(body);
+  const back = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.24, ...bevel }),
+    new THREE.MeshPhysicalMaterial({ color: 0x127a55, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.2 }));
+  back.position.z = -0.36;
+  group.add(back);
+  const geometry = new THREE.ShapeGeometry(shape, 12);
+  const pos = geometry.attributes.position!, uv = geometry.attributes.uv!;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5);
+  const face = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ map: tileFace('中', '#c2312a'), roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.25 }));
+  face.position.z = 0.46 + 0.06 + 0.002;
+  group.add(face);
+  group.position.z = -0.05;
+  const holder = new THREE.Group();
+  holder.add(group);
+  holder.scale.setScalar(1.15);
+  return holder;
+};

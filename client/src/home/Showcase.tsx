@@ -5,12 +5,22 @@ import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { text, useText } from '../lib/i18n.ts';
 import { GAME_PATH, type SiteGame } from '../lib/paths.ts';
 import { mainGlass } from '../ui/glass.ts';
+import type { AuroraPalette } from './aurora.ts';
 
 /**
  * The games on the home page, in scroll order. Each gets a section on the left and a 3D piece on the right.
  * A new game adds an entry here and a builder in pieces.ts.
  */
-export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem', 'gems'];
+export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem', 'gems', 'mahjong'];
+
+/** The light behind each game's piece: jade into crimson, ice into violet, emerald into gold, ruby into violet, jade into red. */
+const AURORA: Record<SiteGame, AuroraPalette> = {
+  xiangqi: { low: '#38d6a0', high: '#c8324a' },
+  chess: { low: '#79d4ff', high: '#7a5cff' },
+  holdem: { low: '#2fe08a', high: '#f2c14e' },
+  gems: { low: '#ff3d6e', high: '#8a4dff' },
+  mahjong: { low: '#2fbf8a', high: '#d23a3a' },
+};
 
 /**
  * Left: one screen per game, with its name and a Play button. Right: a sticky 3D stage.
@@ -26,12 +36,12 @@ export function Showcase() {
     let cancelled = false;
     // three.js and GSAP load after the text is on screen, and only on this page.
     void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), import('./stage.ts'), import('./pieces.ts')])
-      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece }]) => {
+      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece, mahjongPiece }]) => {
         if (cancelled || !root.current || !stageHost.current) return;
         gsap.registerPlugin(ScrollTrigger);
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece, gems: rubyPiece } satisfies Record<SiteGame, unknown>;
-        const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still);
+        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece, gems: rubyPiece, mahjong: mahjongPiece } satisfies Record<SiteGame, unknown>;
+        const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still, SHOWCASE.map(g => AURORA[g]));
         const sections = [...root.current.querySelectorAll<HTMLElement>('.show')];
 
         const ctx = gsap.context(() => {
@@ -58,6 +68,11 @@ export function Showcase() {
               .fromTo(into.position, { y: -far }, { y: 0, ease: 'power2.out', duration: 0.65, immediateRender: false }, 0.35)
               .fromTo(into.rotation, { x: 0.58 }, { x: 0, ease: 'power2.out', duration: 0.65, immediateRender: false }, 0.35);
           }
+          // The light follows the whole page: its colours move from one game's to the next, and its curves bend as it scrolls.
+          ScrollTrigger.create({
+            trigger: root.current, start: 'top top', end: 'bottom bottom',
+            onUpdate: self => stage.setProgress(self.progress * (SHOWCASE.length - 1)),
+          });
           // Each section's words arrive as it comes into view.
           for (const s of sections.slice(1)) {
             gsap.from(s.querySelectorAll('.reveal'), {
@@ -76,7 +91,7 @@ export function Showcase() {
       <div className="stage3d" ref={stageHost} aria-hidden="true" />
       <div className="shows">
         {SHOWCASE.map((game, i) => {
-          const title = game === 'holdem' ? t.holdem : game === 'gems' ? t.gems.name : text(game).title;
+          const title = game === 'holdem' ? t.holdem : game === 'gems' ? t.gems.name : game === 'mahjong' ? t.mj.name : text(game).title;
           return (
             <section key={game} className="show" aria-labelledby={`show-${game}`}>
               <p className="reveal count">{String(i + 1).padStart(2, '0')} / {String(SHOWCASE.length).padStart(2, '0')}</p>

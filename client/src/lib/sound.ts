@@ -111,7 +111,7 @@ function clinks(a: AudioContext, at: number, count: number, loud: number) {
   for (let n = 0, t = at; n < count; n++, t += 0.05 + Math.random() * 0.05) bell(a, t, 2100 + Math.random() * 1500, loud * 0.85 ** n, 0.22);
 }
 
-export type Sound = 'move' | 'capture' | 'check' | 'deal' | 'bet' | 'gather' | 'win' | 'turn' | 'gems' | 'buy' | 'patron' | 'gemwin';
+export type Sound = 'move' | 'capture' | 'check' | 'deal' | 'bet' | 'gather' | 'win' | 'turn' | 'gems' | 'buy' | 'patron' | 'gemwin' | 'tile' | 'claim' | 'dice';
 
 /** Plays a sound now, or `delay` ms from now, so it can land with something on screen. */
 export function play(sound: Sound, delay = 0) {
@@ -127,6 +127,14 @@ export function play(sound: Sound, delay = 0) {
   if (sound === 'win') {
     chips(a, now, 9, 0.18);
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(a, now + 0.05 + i * 0.09, f, 0.07, 0.9));
+  }
+  // A mahjong tile set down on the cloth: a dull, woody knock with a short slide before it.
+  if (sound === 'tile') { hiss(a, now, 0.05, 2400, 1200, 0.05); clack(a, now + 0.04, 1150, 0.34); clack(a, now + 0.043, 1900, 0.12); }
+  // A claim: tiles knocked together, then laid down as a set.
+  if (sound === 'claim') { clack(a, now, 1300, 0.4); clack(a, now + 0.07, 1250, 0.32); clack(a, now + 0.15, 1100, 0.3); }
+  // Two dice rattling to a stop.
+  if (sound === 'dice') {
+    for (let n = 0, t = now; n < 9; n++, t += 0.045 * 0.9 ** n + Math.random() * 0.02) clack(a, t, 2000 + Math.random() * 1200, 0.28 * 0.8 ** n);
   }
   // Your turn: two soft notes, up.
   if (sound === 'turn') { bell(a, now, 659.25, 0.09, 0.5); bell(a, now + 0.12, 987.77, 0.08, 0.7); }

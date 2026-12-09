@@ -6,8 +6,10 @@ export const chessArt = (side: Side, type: ChessType) => `/art/chess/${side === 
 /** The piece that stands for a player: the general in Chinese chess, the king in chess. */
 export const faceOf = (game: GameId, side: Side) => (game === 'chess' ? chessArt(side, 'king') : `/art/pieces/${side}-general.svg`);
 /** Each game's name in the corner of its pages, in Chinese in both languages. */
-export const BRAND: Record<SiteGame, string> = { xiangqi: '象棋', chess: '西洋棋', holdem: '德州撲克', gems: '寶石' };
+export const BRAND: Record<SiteGame, string> = { xiangqi: '象棋', chess: '西洋棋', holdem: '德州撲克', gems: '寶石', mahjong: '麻將' };
 /** The pair of aces that stands for poker in its lobby. */
 export const POKER_ART = ['/art/poker/ace-spades.svg', '/art/poker/ace-hearts.svg'] as const;
 /** A ruby and an emerald that stand for Gems in its lobby. */
 export const GEMS_ART = ['/art/gems/ruby.svg', '/art/gems/emerald.svg'] as const;
+/** A 中 and a 發 that stand for mahjong in its lobby. */
+export const MAHJONG_ART = ['/art/mahjong/zhong.svg', '/art/mahjong/fa.svg'] as const;

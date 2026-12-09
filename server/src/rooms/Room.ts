@@ -4,6 +4,8 @@ import {
   type Message,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
+import { ChatLog } from './chat.ts';
+import { isAway, stopPresence, trackPresence } from './presence.ts';
 import { ENGINES, type Engine } from './engines.ts';
 import { TurnTimer } from './TurnTimer.ts';
 
@@ -24,6 +26,7 @@ export interface RoomHooks {
 
 export class Room {
   private members: Member[] = [];
+  readonly chat = new ChatLog();
   private nextKey = 1;
   private hostId = '';
   private phase: Phase = 'waiting';
@@ -117,6 +120,7 @@ export class Room {
 
   /** Keeps a disconnected person's place for a while: longer for players and the host. */
   private updateHold(member: Member) {
+    trackPresence(member, () => this.changed());
     if (member.holdTimer) clearTimeout(member.holdTimer);
     member.holdTimer = member.socketId ? null
       : setTimeout(() => this.leave(member.id), member.side || member.id === this.hostId ? config.seatHoldMs : config.spectatorHoldMs);
@@ -130,7 +134,7 @@ export class Room {
     this.drop(member);
     if (id === this.hostId) {
       const people = [...this.players, ...this.spectators];
-      const next = people.find(m => m.socketId) ?? people[0];
+      const next = people.find(m => !isAway(m)) ?? people[0];
       this.hostId = next?.id ?? '';
       if (next) this.updateHold(next);
     }
@@ -140,7 +144,26 @@ export class Room {
 
   private drop(member: Member) {
     if (member.holdTimer) clearTimeout(member.holdTimer);
+    stopPresence(member);
     this.members = this.members.filter(m => m !== member);
+  }
+
+  /** The host removes anyone before a game starts, and during one only someone who has been away (it counts as them leaving). */
+  remove(id: string, key: number) {
+    if (id !== this.hostId) throw new RoomError('Only the host can remove someone');
+    const target = this.members.find(m => m.key === key);
+    if (!target || target.id === id) throw new RoomError('That person is not here');
+    if (this.phase === 'playing' && !isAway(target)) throw new RoomError('During a game, only someone who has been away can be removed');
+    const socketId = target.socketId;
+    this.leave(target.id);
+    if (socketId) this.hooks.onRemoved(socketId, 'The host removed you from the room');
+  }
+
+  /** Someone here says something: kept for the history and sent to everyone connected. */
+  say(id: string, text: string) {
+    const member = this.member(id);
+    const message = this.chat.add(member.key, member.name, text);
+    return { message, to: this.members.flatMap(m => (m.socketId ? [m.socketId] : [])) };
   }
 
   rename(id: string, name: string) {
@@ -165,7 +188,7 @@ export class Room {
   start(id: string) {
     if (id !== this.hostId) throw new RoomError('Only the host can start');
     if (this.phase !== 'waiting') throw new RoomError('The game has already started');
-    if (this.players.filter(p => p.socketId).length < 2) throw new RoomError('Two connected players are needed');
+    if (this.players.filter(p => !isAway(p)).length < 2) throw new RoomError('Two connected players are needed');
     this.resetGame();
     this.phase = 'playing';
     this.startTurn();
@@ -236,6 +259,7 @@ export class Room {
   close() {
     for (const m of this.members) {
       if (m.holdTimer) clearTimeout(m.holdTimer);
+      stopPresence(m);
       if (m.socketId) this.hooks.onRemoved(m.socketId, 'An admin closed this room');
     }
     this.members = [];
@@ -249,7 +273,7 @@ export class Room {
 
   viewFor(id: string): RoomView {
     const { key, side } = this.member(id);
-    const person = (m: Member) => ({ key: m.key, name: m.name, side: m.side, connected: m.socketId !== null, isHost: m.id === this.hostId });
+    const person = (m: Member) => ({ key: m.key, name: m.name, side: m.side, connected: !isAway(m), isHost: m.id === this.hostId });
     const { pos, lastMove } = this.now;
     return {
       ...this.engine.view(pos),

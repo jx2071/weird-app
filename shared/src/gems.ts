@@ -86,6 +86,8 @@ export interface GemsPlayer extends TablePerson {
   tokens: Tokens;
   bonuses: Gems;
   cards: number;
+  /** The cards bought, most recent first. Everyone sees them. */
+  bought: GemCard[];
   reserved: (GemCard | null)[];
   patrons: Patron[];
 }

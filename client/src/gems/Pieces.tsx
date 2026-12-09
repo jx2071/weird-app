@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { GEMS, type GemCard, type Gems, type Patron, type Tier, type Token } from '@xiangqi/shared';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { GEMS, type Gem, type GemCard, type Gems, type Patron, type Tier, type Token } from '@xiangqi/shared';
 import { useText } from '../lib/i18n.ts';
 import { CardArt, PAPERS, PatronArt, mostNeeded } from './CardArt.tsx';
 import { GEM_COLOR, GemIcon } from './GemIcon.tsx';
@@ -62,7 +62,7 @@ export function PatronTile({ patron }: { patron: Patron }) {
   const t = useText();
   const spell = useSpell();
   return (
-    <div className="patron" style={{ background: PAPERS[mostNeeded(patron)] }} role="img" aria-label={t.gems.patronLabel(spell(patron.needs))}>
+    <div className="patron" style={{ '--paper': PAPERS[mostNeeded(patron)], background: 'var(--paper)' } as CSSProperties} role="img" aria-label={t.gems.patronLabel(spell(patron.needs))}>
       <PatronArt patron={patron} />
       <b className="pts">{patron.points}</b>
       <div className="needs">{GEMS.filter(g => patron.needs[g] > 0).map(g => <Pip key={g} gem={g} n={patron.needs[g]} shape="bar" />)}</div>
@@ -71,12 +71,41 @@ export function PatronTile({ patron }: { patron: Patron }) {
 }
 
 /** A player's card bonuses as five small cards with counts. */
-export function Bonuses({ bonuses }: { bonuses: Gems }) {
+/**
+ * A player's cards counted by colour. With the bought cards given, each colour that has any opens a list of them,
+ * newest first: a hover shows it, a click pins it until you click elsewhere or press Escape.
+ */
+export function Bonuses({ bonuses, bought }: { bonuses: Gems; bought?: GemCard[] }) {
+  const t = useText();
+  const [hover, setHover] = useState<Gem | null>(null);
+  const [pinned, setPinned] = useState<Gem | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setPinned(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPinned(null); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [pinned]);
+  const open = pinned ?? hover;
   return (
-    <div className="bonuses">{GEMS.map(g => (
-      <span key={g} className={bonuses[g] ? 'bonus' : 'bonus none'} data-bonus={g} style={{ background: GEM_COLOR[g].base, borderColor: GEM_COLOR[g].edge }}>
-        <GemIcon gem={g} size={14} /><b>{bonuses[g]}</b>
-      </span>
-    ))}</div>
+    <div className="bonuses" ref={ref}>{GEMS.map(g => {
+      const style = { background: GEM_COLOR[g].base, borderColor: GEM_COLOR[g].edge };
+      const body = <><GemIcon gem={g} size={14} /><b>{bonuses[g]}</b></>;
+      if (!bought || !bonuses[g]) return <span key={g} className={bonuses[g] ? 'bonus' : 'bonus none'} data-bonus={g} style={style}>{body}</span>;
+      const cards = bought.filter(c => c.gem === g);
+      return (
+        <span key={g} className="bonuswrap" onPointerEnter={e => e.pointerType === 'mouse' && setHover(g)} onPointerLeave={e => e.pointerType === 'mouse' && setHover(null)}>
+          <button type="button" className={pinned === g ? 'bonus open' : 'bonus'} data-bonus={g} style={style} aria-expanded={open === g}
+            aria-label={t.gems.boughtLabel(t.gems.gem[g], bonuses[g])} onClick={() => setPinned(pinned === g ? null : g)}>{body}</button>
+          {open === g && (
+            <span className="boughtpop" role="dialog" aria-label={t.gems.boughtTitle(t.gems.gem[g])}>
+              {cards.map(c => <span key={c.id} className="boughtcard"><GemCardFace card={c} /></span>)}
+            </span>
+          )}
+        </span>
+      );
+    })}</div>
   );
 }

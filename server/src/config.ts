@@ -4,8 +4,12 @@ export const config = {
   host: process.env.HOST ?? '127.0.0.1',
   /** How long a disconnected player keeps their seat. */
   seatHoldMs: 10 * 60_000,
-  /** Long enough for a spectator to refresh. */
-  spectatorHoldMs: 60_000,
+  /** How long a spectator keeps their place: past `awayMs`, so the host sees them away first. */
+  spectatorHoldMs: 5 * 60_000,
+  /** How long a connection is lost before anyone is shown away or the game plays on without them. */
+  awayMs: 2 * 60_000,
+  /** The least time between two chat messages from one connection. */
+  chatGapMs: 800,
   /** Wrong room codes allowed from one address per minute. */
   maxWrongCodes: 10,
   maxRooms: 10_000,

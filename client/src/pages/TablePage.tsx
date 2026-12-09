@@ -15,6 +15,8 @@ import { BRAND } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { GAME_PATH } from '../lib/paths.ts';
 import { socket } from '../lib/socket.ts';
+import { RemoveButton } from '../components/RemoveButton.tsx';
+import { Chat } from '../components/Chat.tsx';
 import { JADE, mainGlass, quietGlass } from '../ui/glass.ts';
 
 /** The host picks the stakes; everyone else reads them. */
@@ -105,6 +107,9 @@ export function TablePage({ code }: { code: string }) {
                     onClick={() => socket.emit('table:straddle', !table.yourStraddle)}>{table.yourStraddle ? t.straddleOff : t.straddleOn}</GlassButton>
                 )}
                 {table.canRebuy && <GlassButton material="tinted" className={quietGlass} onClick={() => socket.emit('table:rebuy')}>{t.rebuyN(table.settings.stack)}</GlassButton>}
+              </div>
+              {/* Leaving the seat goes on its own line, apart from the chips and straddle. */}
+              <div className="row">
                 <GlassButton material="tinted" className={quietGlass} onClick={() => socket.emit('table:stand')}>{table.yourStandPending ? t.cancelStand : t.standUp}</GlassButton>
               </div>
               {table.yourStraddle && table.settings.straddle && <p className="waithost" role="status">{t.straddleMe(table.settings.bigBlind * 2)}</p>}
@@ -115,7 +120,7 @@ export function TablePage({ code }: { code: string }) {
             <div className="audience"><h3>{t.watchTitle}</h3>
               <ul>{table.watchers.map(p => (
                 <li key={p.key}><div><b>{p.name}{p.key === table.yourKey && t.you}</b>
-                  {(p.isHost || !p.connected) && <span>{[p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma)}</span>}</div></li>
+                  {(p.isHost || !p.connected) && <span>{[p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma)}</span>}</div><RemoveButton person={p} host={table.youAreHost} event="table:remove" anytime={table.phase === 'waiting' && p.key !== table.yourKey} /></li>
               ))}</ul>
             </div>
           )}
@@ -132,6 +137,7 @@ export function TablePage({ code }: { code: string }) {
           </section>
         )}
       </main>
+      <Chat code={table.code} yourKey={table.yourKey} />
     </div>
   );
 }

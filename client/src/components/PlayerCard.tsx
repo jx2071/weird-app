@@ -2,6 +2,7 @@ import { chessStart, other, startingBoard, type RoomView, type Side } from '@xia
 import type { LiveRoom } from '../hooks/useRoom.ts';
 import { chessArt, faceOf } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
+import { RemoveButton } from './RemoveButton.tsx';
 import { TurnClock } from './TurnClock.tsx';
 
 const XIANGQI = startingBoard().filter(p => p !== null);
@@ -30,6 +31,7 @@ export function PlayerCard({ room, side, place }: { room: LiveRoom; side: Side; 
       <div className="who">
         <b>{player ? player.name : t.emptySeat}{side === room.you && t.you}</b>
         <span>{t.side(side)}{player && !player.connected && t.comma + t.disconnected}</span>
+        {player && <RemoveButton person={player} host={room.youAreHost} event="room:remove" />}
       </div>
       <div className="marks">
         {turn && room.deadline !== null && <TurnClock deadline={room.deadline} total={room.rules.secondsPerTurn} />}

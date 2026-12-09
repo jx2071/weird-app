@@ -1,4 +1,4 @@
-import { GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -10,6 +10,12 @@ const record = (v: unknown): Record<string, unknown> => {
 export function cleanName(v: unknown): string {
   const name = typeof v === 'string' ? v.replace(/\p{C}/gu, '').trim() : '';
   return [...name].slice(0, MAX_NAME).join('') || DEFAULT_NAME;
+}
+/** A chat message: no control characters, spaces run together, 1 to MAX_CHAT characters. */
+export function cleanChat(v: unknown): string {
+  const text = typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+  if (!text) throw new RoomError('Bad request');
+  return [...text].slice(0, MAX_CHAT).join('');
 }
 export function cleanIdentity(v: unknown): Identity {
   const { playerId, name } = record(v);
@@ -66,6 +72,11 @@ export function cleanSeat(v: unknown): number {
   if (!Number.isInteger(v)) throw new RoomError('Bad request');
   return v as number;
 }
+/** Someone's key at a table: a small positive whole number. */
+export function cleanKey(v: unknown): number {
+  if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > 1_000_000) throw new RoomError('Bad request');
+  return v as number;
+}
 /** A poker move. The hand checks the amounts against the rules. */
 export function cleanAction(v: unknown): PokerAction {
   const { type, to } = record(v);
@@ -83,6 +94,34 @@ export function cleanGemsSettings(v: unknown): GemsSettings {
   const among = (list: readonly number[], n: unknown): n is number => list.includes(n as number);
   if (!among(GEM_SEATS, seats) || !among(TARGETS, target)) throw new RoomError('Bad request');
   return { seats, target, listed: cleanListed(listed) };
+}
+export function cleanMahjongSettings(v: unknown): MahjongSettings {
+  const { rounds, listed } = record(v);
+  if (rounds !== 1 && rounds !== 4) throw new RoomError('Bad request');
+  return { rounds, listed: cleanListed(listed) };
+}
+/** A mahjong move, by shape only: the hand checks it against the rules. */
+export function cleanMahjongAction(v: unknown): MahjongAction {
+  const a = record(v);
+  const tile = (x: unknown) => { if (!Number.isInteger(x) || (x as number) < 0 || (x as number) >= KIND_COUNT * 4) throw new RoomError('Bad request'); return x as number; };
+  switch (a.type) {
+    case 'roll': case 'win': case 'pass': return { type: a.type };
+    case 'discard': return { type: 'discard', tile: tile(a.tile) };
+    case 'kong': {
+      if (!Number.isInteger(a.kind) || (a.kind as number) < 0 || (a.kind as number) >= KIND_COUNT) throw new RoomError('Bad request');
+      return { type: 'kong', kind: a.kind as number };
+    }
+    case 'claim': {
+      if (a.claim !== 'pung' && a.claim !== 'kong' && a.claim !== 'chow') throw new RoomError('Bad request');
+      if (a.claim !== 'chow') return { type: 'claim', claim: a.claim };
+      if (!Array.isArray(a.tiles) || a.tiles.length !== 2) throw new RoomError('Bad request');
+      return { type: 'claim', claim: 'chow', tiles: a.tiles.map(tile) };
+    }
+    case 'duel':
+      if (typeof a.join !== 'boolean') throw new RoomError('Bad request');
+      return { type: 'duel', join: a.join };
+    default: throw new RoomError('Bad request');
+  }
 }
 /** A gems move, by shape only: the game checks it against the rules. */
 export function cleanGemsAction(v: unknown): GemsAction {

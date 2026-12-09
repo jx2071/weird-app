@@ -4,6 +4,7 @@ import { BRAND } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
 import { FlipCard, type Deal } from './PlayingCard.tsx';
+import { RemoveButton } from '../components/RemoveButton.tsx';
 import { BOARD_GAP, FLY, HOLE_GAP, RUN_GAP, SETTLE } from './timing.ts';
 
 type Point = [number, number];
@@ -283,6 +284,7 @@ export function Felt({ table }: { table: TableView }) {
                 <b>{seat.name}{mine && t.you}</b>
                 <span className="stack">{t.chips(seat.stack)}</span>
                 <SeatNote seat={seat} />
+                <RemoveButton person={seat} host={table.youAreHost} event="table:remove" anytime={table.phase === 'waiting' && !mine} />
               </> : (
                 <button type="button" onClick={() => socket.emit('table:sit', i)} aria-label={t.sitAt(i + 1)}>
                   <span className="avatar" aria-hidden="true">{i + 1}</span>

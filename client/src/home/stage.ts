@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { PieceBuilder } from './pieces.ts';
+import { AURORA_DEPTH, createAurora, type AuroraPalette } from './aurora.ts';
 
 export interface Stage {
   /**
@@ -10,11 +11,13 @@ export interface Stage {
   pieces: { leave: THREE.Object3D; arrive: THREE.Object3D; spinner: THREE.Object3D }[];
   /** How far above or below the middle a piece must go to be fully out of view. */
   offscreen: () => number;
+  /** Where the page is, from 0 (the first game) to the last game's index: the light behind the pieces follows it. */
+  setProgress: (p: number) => void;
   dispose: () => void;
 }
 
 /** A transparent 3D scene in `host`, holding one piece per game. Draws only while on screen. */
-export function createStage(host: HTMLElement, builders: PieceBuilder[], still: boolean): Stage {
+export function createStage(host: HTMLElement, builders: PieceBuilder[], still: boolean, palettes: AuroraPalette[] = []): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -35,6 +38,10 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   camera.position.set(0, 0.3, 9);
   camera.lookAt(0, 0, 0);
+
+  // Curtains of light hang behind the pieces, coloured for the game in view.
+  const aurora = palettes.length ? createAurora(palettes, still) : null;
+  if (aurora) scene.add(aurora.group);
 
   const pieces = builders.map((build, i) => {
     const leave = new THREE.Group(), arrive = new THREE.Group(), spinner = build();
@@ -61,6 +68,8 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
     if (shift) camera.setViewOffset(w, h, 0, -shift * h, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    const far = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.position.z + AURORA_DEPTH);
+    aurora?.fit(far * camera.aspect, far, renderer.getDrawingBufferSize(new THREE.Vector2()));
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -74,6 +83,7 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
   renderer.setAnimationLoop(() => {
     const dt = clock.getDelta();
     if (!visible) return;
+    aurora?.update(dt);
     for (const { leave, arrive, spinner } of pieces) {
       // Only pieces in view are drawn. A slow turn keeps them alive while the page is still.
       leave.visible = Math.abs(leave.position.y + arrive.position.y + spinner.position.y) < offscreen();
@@ -85,6 +95,7 @@ export function createStage(host: HTMLElement, builders: PieceBuilder[], still: 
   return {
     pieces,
     offscreen,
+    setProgress: p => aurora?.setProgress(p),
     dispose: () => {
       renderer.setAnimationLoop(null);
       observer.disconnect();

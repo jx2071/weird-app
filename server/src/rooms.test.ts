@@ -1,5 +1,6 @@
 import { GuessLimit } from './socket/GuessLimit.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from './config.ts';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { ClientEvents, JoinReply, RoomView, ServerEvents } from '@xiangqi/shared';
@@ -34,7 +35,9 @@ describe('Room', () => {
     room.rename('c', 'Cy');
     expect(view().spectators.map(s => s.name)).toEqual(['Cy']);
     room.disconnect('c', 's3');
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(config.awayMs);
+    expect(view().spectators.map(s => s.connected)).toEqual([false]);
+    vi.advanceTimersByTime(config.spectatorHoldMs);
     expect(view().spectators).toEqual([]);
     expect(view().phase).toBe('playing');
   });

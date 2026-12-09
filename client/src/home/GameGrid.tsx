@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
-import { GEMS_ART, POKER_ART, faceOf } from '../lib/art.ts';
+import { GEMS_ART, MAHJONG_ART, POKER_ART, faceOf } from '../lib/art.ts';
 import { text, useText } from '../lib/i18n.ts';
 import { GAME_PATH, type SiteGame } from '../lib/paths.ts';
 import { mainGlass } from '../ui/glass.ts';
@@ -13,6 +13,7 @@ export function GameGrid() {
   const about = (game: SiteGame) => {
     if (game === 'holdem') return { title: t.holdem, note: t.pokerNote, art: POKER_ART, kind: 'pair cards' };
     if (game === 'gems') return { title: t.gems.name, note: t.gems.note, art: GEMS_ART, kind: 'pair stones' };
+    if (game === 'mahjong') return { title: t.mj.name, note: t.mj.note, art: MAHJONG_ART, kind: 'pair tiles' };
     return { title: text(game).title, note: t.homeNote, art: [faceOf(game, 'red'), faceOf(game, 'black')], kind: 'pair' };
   };
   return (

@@ -14,6 +14,8 @@ import { BRAND } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { GAME_PATH } from '../lib/paths.ts';
 import { socket } from '../lib/socket.ts';
+import { RemoveButton } from '../components/RemoveButton.tsx';
+import { Chat } from '../components/Chat.tsx';
 import { JADE, mainGlass, quietGlass } from '../ui/glass.ts';
 
 /** The host picks the number of players and the points to win; everyone else reads them. */
@@ -53,6 +55,7 @@ function SeatList({ view }: { view: GemsView }) {
           <b>{p ? p.name + (p.key === view.yourKey ? t.you : '') : t.emptySeat}</b>
           <span>{p ? [p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma) || t.seatN(i + 1) : t.seatN(i + 1)}</span>
           {!p && <GlassButton material="tinted" size="sm" className={quietGlass} onClick={() => socket.emit('gems:sit', i)}>{t.sitHere}</GlassButton>}
+          {p && <RemoveButton person={p} host={view.youAreHost} event="gems:remove" anytime={p.key !== view.yourKey} />}
         </div>
       ))}
     </div>
@@ -100,7 +103,7 @@ export function GemsPage({ code }: { code: string }) {
             <div className="audience"><h3>{t.watchTitle}</h3>
               <ul>{view.watchers.map(p => (
                 <li key={p.key}><div><b>{p.name}{p.key === view.yourKey && t.you}</b>
-                  {(p.isHost || !p.connected) && <span>{[p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma)}</span>}</div></li>
+                  {(p.isHost || !p.connected) && <span>{[p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma)}</span>}</div><RemoveButton person={p} host={view.youAreHost} event="gems:remove" anytime={view.phase !== 'playing' && p.key !== view.yourKey} /></li>
               ))}</ul>
             </div>
           )}
@@ -121,6 +124,7 @@ export function GemsPage({ code }: { code: string }) {
           </section>
         )}
       </main>
+      <Chat code={view.code} yourKey={view.yourKey} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type { LiveRoom } from '../hooks/useRoom.ts';
 import { useText, type Text } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
 import { faceOf } from '../lib/art.ts';
+import { RemoveButton } from './RemoveButton.tsx';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 
 function MoveMenu({ room, person }: { room: LiveRoom; person: PersonView }) {
@@ -38,13 +39,14 @@ export function Seats({ room }: { room: LiveRoom }) {
               <b>{person ? you(person) : t.emptySeat}</b>
               <span>{[t.side(side), person && notes(person, t)].filter(Boolean).join(t.comma)}</span>
               {person && <MoveMenu room={room} person={person} />}
+              {person && <RemoveButton person={person} host={room.youAreHost} event="room:remove" anytime={person.key !== room.yourKey} />}
             </div>
           );
         })}
       </div>
       {room.spectators.length > 0 && (
         <div className="audience"><h3>{t.watchTitle}</h3>
-          <ul>{room.spectators.map(p => <li key={p.key}><div><b>{you(p)}</b>{notes(p, t) && <span>{notes(p, t)}</span>}</div><MoveMenu room={room} person={p} /></li>)}</ul>
+          <ul>{room.spectators.map(p => <li key={p.key}><div><b>{you(p)}</b>{notes(p, t) && <span>{notes(p, t)}</span>}</div><RemoveButton person={p} host={room.youAreHost} event="room:remove" anytime={p.key !== room.yourKey} /><MoveMenu room={room} person={p} /></li>)}</ul>
         </div>
       )}
     </>

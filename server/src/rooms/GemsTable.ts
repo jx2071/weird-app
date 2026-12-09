@@ -5,6 +5,8 @@ import {
   type RoomSummary,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
+import { ChatLog } from './chat.ts';
+import { isAway, stopPresence, trackPresence } from './presence.ts';
 import { GemsGame } from '../gems/GemsGame.ts';
 import { RoomError } from './Room.ts';
 
@@ -22,6 +24,7 @@ export interface GemsHooks {
  */
 export class GemsTable {
   private members: Member[] = [];
+  readonly chat = new ChatLog();
   private nextKey = 1;
   private hostId = '';
   private settings: GemsSettings;
@@ -104,10 +107,10 @@ export class GemsTable {
   start(id: string) {
     if (id !== this.hostId) throw new RoomError('Only the host can start');
     if (this.playing) throw new RoomError('The game has already started');
-    const players = this.seated.filter(m => m.socketId);
+    const players = this.seated.filter(m => !isAway(m));
     if (players.length < 2) throw new RoomError('Two connected players are needed to start');
     // Anyone seated but away sits this game out.
-    for (const m of this.seated) if (!m.socketId) m.seat = null;
+    for (const m of this.seated) if (isAway(m)) m.seat = null;
     this.game = new GemsGame(players.map(m => ({ id: m.id, seat: m.seat! })), this.settings.target, randomInt, randomInt(players.length));
     this.names.clear();
     for (const m of players) this.remember(m);
@@ -133,8 +136,26 @@ export class GemsTable {
     const game = this.game;
     if (!game || game.over) return;
     const actor = this.members.find(m => m.id === game.toAct.id);
-    if (actor?.socketId) return;
+    if (actor && !isAway(actor)) return;
     this.clock = setTimeout(() => { game.skip(); this.afterPlay(); }, config.offlineActMs);
+  }
+
+  /** The host removes anyone before a game starts, and during one only someone who has been away (it counts as them leaving). */
+  remove(id: string, key: number) {
+    if (id !== this.hostId) throw new RoomError('Only the host can remove someone');
+    const target = this.members.find(m => m.key === key);
+    if (!target || target.id === id) throw new RoomError('That person is not here');
+    if (this.playing && !isAway(target)) throw new RoomError('During a game, only someone who has been away can be removed');
+    const socketId = target.socketId;
+    this.leave(target.id);
+    if (socketId) this.hooks.onRemoved(socketId, 'The host removed you from the room');
+  }
+
+  /** Someone here says something: kept for the history and sent to everyone connected. */
+  say(id: string, text: string) {
+    const member = this.member(id);
+    const message = this.chat.add(member.key, member.name, text);
+    return { message, to: this.members.flatMap(m => (m.socketId ? [m.socketId] : [])) };
   }
 
   rename(id: string, name: string) {
@@ -154,6 +175,7 @@ export class GemsTable {
   }
 
   private updateHold(member: Member) {
+    trackPresence(member, () => { this.startClock(); this.changed(); });
     if (member.holdTimer) clearTimeout(member.holdTimer);
     member.holdTimer = member.socketId ? null
       : setTimeout(() => this.leave(member.id), member.seat !== null || member.id === this.hostId ? config.seatHoldMs : config.spectatorHoldMs);
@@ -164,9 +186,10 @@ export class GemsTable {
     const member = this.members.find(m => m.id === id);
     if (!member) return;
     if (member.holdTimer) clearTimeout(member.holdTimer);
+    stopPresence(member);
     this.members = this.members.filter(m => m !== member);
     if (id === this.hostId) {
-      const next = this.members.find(m => m.socketId) ?? this.members[0];
+      const next = this.members.find(m => !isAway(m)) ?? this.members[0];
       this.hostId = next?.id ?? '';
       if (next) this.updateHold(next);
     }
@@ -186,7 +209,7 @@ export class GemsTable {
   }
 
   private person(m: Member): TablePerson {
-    return { key: m.key, name: m.name, connected: m.socketId !== null, isHost: m.id === this.hostId };
+    return { key: m.key, name: m.name, connected: !isAway(m), isHost: m.id === this.hostId };
   }
 
   private playView(viewer: string): GemsPlay | null {
@@ -204,13 +227,14 @@ export class GemsTable {
         return {
           key: m?.key ?? known?.key ?? 0,
           name: m?.name ?? known?.name ?? '',
-          connected: !!m?.socketId,
+          connected: !!m && !isAway(m),
           isHost: p.id === this.hostId,
           seat: p.seat,
           points: g.points(p),
           tokens: { ...p.tokens },
           bonuses: { ...p.bonuses },
           cards: p.cards.length,
+          bought: [...p.cards].reverse(),
           // A card taken face up from the board was seen by everyone, so it stays visible; one drawn blind is hidden.
           reserved: p.reserved.map(c => (shown || !p.blind.includes(c.id) ? c : null)),
           patrons: [...p.patrons],
@@ -262,6 +286,7 @@ export class GemsTable {
   close() {
     for (const m of this.members) {
       if (m.holdTimer) clearTimeout(m.holdTimer);
+      stopPresence(m);
       if (m.socketId) this.hooks.onRemoved(m.socketId, 'An admin closed this room');
     }
     this.members = [];

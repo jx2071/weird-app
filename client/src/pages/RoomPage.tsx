@@ -16,6 +16,7 @@ import { GameContext, useText } from '../lib/i18n.ts';
 import { GAME_PATH, roomPath } from '../lib/paths.ts';
 import { BRAND } from '../lib/art.ts';
 import { socket } from '../lib/socket.ts';
+import { Chat } from '../components/Chat.tsx';
 import { JADE } from '../ui/glass.ts';
 
 /** A room of either game. `game` is the one in the address; a code for the other game moves there. */
@@ -61,6 +62,7 @@ export function RoomPage({ game, code }: { game: GameId; code: string }) {
             <GamePanel room={room} settings={settings} sound={sound === 'on'} onSound={on => setSound(on ? 'on' : 'off')} />
           </main>
         )}
+        <Chat code={room.code} yourKey={room.yourKey} />
       </div>
     </GameContext>
   );

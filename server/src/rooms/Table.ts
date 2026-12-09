@@ -5,6 +5,8 @@ import {
   type RoomSummary,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
+import { ChatLog } from './chat.ts';
+import { isAway, stopPresence, trackPresence } from './presence.ts';
 import { Hand } from '../poker/Hand.ts';
 import { RoomError } from './Room.ts';
 
@@ -29,6 +31,7 @@ export interface TableHooks {
  */
 export class Table {
   private members: Member[] = [];
+  readonly chat = new ChatLog();
   private nextKey = 1;
   private hostId = '';
   private settings: TableSettings;
@@ -63,7 +66,7 @@ export class Table {
     return null;
   }
   /** Who the next hand would be dealt to: seated, connected and with chips. */
-  private get eligible() { return this.seated.filter(m => m.socketId && (this.chips.get(m.id) ?? 0) > 0); }
+  private get eligible() { return this.seated.filter(m => !isAway(m) && (this.chips.get(m.id) ?? 0) > 0); }
   /** Still holding cards in a hand being played. */
   private live(m: Member) {
     const p = this.hand && !this.hand.over ? this.hand.players.find(x => x.id === m.id) : undefined;
@@ -282,7 +285,8 @@ export class Table {
     this.clock = null;
     this.deadline = null;
     const seat = hand.street === 'runChoice' ? hand.chooserSeat() : hand.seatToAct();
-    const offline = this.seated.find(m => m.seat === seat)?.socketId === null;
+    const actor = this.seated.find(m => m.seat === seat);
+    const offline = !!actor && isAway(actor);
     if (this.settings.casual && !offline) return;
     const ms = offline ? config.offlineActMs : hand.street === 'runChoice' ? config.runChoiceMs : config.actMs;
     this.deadline = Date.now() + ms;
@@ -325,6 +329,24 @@ export class Table {
     if (this.eligible.length >= 2) this.dealIn(1500);
   }
 
+  /** The host removes anyone before a game starts, and during one only someone who has been away (it counts as them leaving). */
+  remove(id: string, key: number) {
+    if (id !== this.hostId) throw new RoomError('Only the host can remove someone');
+    const target = this.members.find(m => m.key === key);
+    if (!target || target.id === id) throw new RoomError('That person is not here');
+    if (this.phase !== 'waiting' && !isAway(target)) throw new RoomError('During a game, only someone who has been away can be removed');
+    const socketId = target.socketId;
+    this.leave(target.id);
+    if (socketId) this.hooks.onRemoved(socketId, 'The host removed you from the room');
+  }
+
+  /** Someone here says something: kept for the history and sent to everyone connected. */
+  say(id: string, text: string) {
+    const member = this.member(id);
+    const message = this.chat.add(member.key, member.name, text);
+    return { message, to: this.members.flatMap(m => (m.socketId ? [m.socketId] : [])) };
+  }
+
   rename(id: string, name: string) {
     const member = this.member(id);
     member.name = name;
@@ -343,6 +365,11 @@ export class Table {
 
   /** Keeps a disconnected person's place for a while: longer for the seated and the host. */
   private updateHold(member: Member) {
+    trackPresence(member, () => {
+      if (this.isActing(member)) this.startClock();
+      this.kick();
+      this.changed();
+    });
     if (member.holdTimer) clearTimeout(member.holdTimer);
     member.holdTimer = member.socketId ? null
       : setTimeout(() => this.leave(member.id), member.seat !== null || member.id === this.hostId ? config.seatHoldMs : config.spectatorHoldMs);
@@ -353,11 +380,12 @@ export class Table {
     const member = this.members.find(m => m.id === id);
     if (!member) return;
     if (member.holdTimer) clearTimeout(member.holdTimer);
+    stopPresence(member);
     this.foldOut(member);
     this.members = this.members.filter(m => m !== member);
     if (id === this.hostId) {
       const people = [...this.seated, ...this.watchers];
-      const next = people.find(m => m.socketId) ?? people[0];
+      const next = people.find(m => !isAway(m)) ?? people[0];
       this.hostId = next?.id ?? '';
       if (next) this.updateHold(next);
     }
@@ -375,7 +403,7 @@ export class Table {
   }
 
   private person(m: Member): TablePerson {
-    return { key: m.key, name: m.name, connected: m.socketId !== null, isHost: m.id === this.hostId };
+    return { key: m.key, name: m.name, connected: !isAway(m), isHost: m.id === this.hostId };
   }
 
   private handView(): HandView | null {
@@ -416,7 +444,7 @@ export class Table {
         cards: !p || p.folded ? null : m.id === id || shown ? p.cards : [null, null],
         last: p?.last ?? null,
         won: h?.result?.awards.get(m.seat!) ?? null,
-        sittingOut: !p && (!m.socketId || stack === 0),
+        sittingOut: !p && (isAway(m) || stack === 0),
       };
       seats[m.seat!] = seat;
     }
@@ -492,6 +520,7 @@ export class Table {
   close() {
     for (const m of this.members) {
       if (m.holdTimer) clearTimeout(m.holdTimer);
+      stopPresence(m);
       if (m.socketId) this.hooks.onRemoved(m.socketId, 'An admin closed this room');
     }
     this.members = [];

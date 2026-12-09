@@ -8,8 +8,11 @@ import type { Table } from '../rooms/Table.ts';
 import { TableManager } from '../rooms/TableManager.ts';
 import type { GemsTable } from '../rooms/GemsTable.ts';
 import { GemsTableManager } from '../rooms/GemsTableManager.ts';
+import type { MahjongTable } from '../rooms/MahjongTable.ts';
+import { MahjongTableManager } from '../rooms/MahjongTableManager.ts';
 import { GuessLimit } from './GuessLimit.ts';
-import { cleanCode, cleanGame, cleanIdentity, cleanMove, cleanName, cleanPlace, cleanRules, cleanSeat, cleanTableSettings, cleanAction, cleanCount, cleanGemsSettings, cleanGemsAction } from './validate.ts';
+import { cleanCode, cleanGame, cleanIdentity, cleanMove, cleanName, cleanPlace, cleanRules, cleanSeat, cleanTableSettings, cleanAction, cleanCount, cleanGemsSettings, cleanGemsAction, cleanMahjongSettings, cleanMahjongAction, cleanKey, cleanChat } from './validate.ts';
+import type { ChatPlace } from '../rooms/chat.ts';
 
 type IO = Server<ClientEvents, ServerEvents>;
 
@@ -24,30 +27,35 @@ export function attachHandlers(io: IO): RoomManager {
   const rooms: RoomManager = new RoomManager({
     onChange: room => { for (const { socketId, view } of room.audience()) io.to(socketId).emit('room:state', view); },
     onRemoved,
-  }, code => tables.peek(code) !== undefined || gems.peek(code) !== undefined);
+  }, code => tables.peek(code) !== undefined || gems.peek(code) !== undefined || mahjong.peek(code) !== undefined);
   const tables: TableManager = new TableManager({
     onChange: table => { for (const { socketId, view } of table.audience()) io.to(socketId).emit('table:state', view); },
     onRemoved,
-  }, code => rooms.peek(code) !== undefined || gems.peek(code) !== undefined);
+  }, code => rooms.peek(code) !== undefined || gems.peek(code) !== undefined || mahjong.peek(code) !== undefined);
   const gems: GemsTableManager = new GemsTableManager({
     onChange: table => { for (const { socketId, view } of table.audience()) io.to(socketId).emit('gems:state', view); },
     onRemoved,
-  }, code => rooms.peek(code) !== undefined || tables.peek(code) !== undefined);
+  }, code => rooms.peek(code) !== undefined || tables.peek(code) !== undefined || mahjong.peek(code) !== undefined);
+  const mahjong: MahjongTableManager = new MahjongTableManager({
+    onChange: table => { for (const { socketId, view } of table.audience()) io.to(socketId).emit('mj:state', view); },
+    onRemoved,
+  }, code => rooms.peek(code) !== undefined || tables.peek(code) !== undefined || gems.peek(code) !== undefined);
   const guesses = new GuessLimit(config.maxWrongCodes, 60_000);
   const logins = new GuessLimit(config.maxAdminTries, 60_000);
   io.on('connection', socket => {
-    handle(socket, rooms, tables, gems, guesses);
-    admin(socket, rooms, tables, gems, logins);
+    handle(socket, rooms, tables, gems, mahjong, guesses);
+    admin(socket, rooms, tables, gems, mahjong, logins);
   });
   return rooms;
 }
 
-function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, gems: GemsTableManager, guesses: GuessLimit) {
+function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, gems: GemsTableManager, mahjong: MahjongTableManager, guesses: GuessLimit) {
   const address = addressOf(socket);
   // One socket is in one room or at one table at a time.
   let seat: { room: Room; playerId: string } | null = null;
   let chair: { table: Table; playerId: string } | null = null;
   let bench: { table: GemsTable; playerId: string } | null = null;
+  let mat: { table: MahjongTable; playerId: string } | null = null;
 
   const message = (err: unknown): Message => {
     if (err instanceof RoomError) return err.text;
@@ -66,6 +74,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   };
   const leaveTable = () => { chair?.table.disconnect(chair.playerId, socket.id); chair = null; };
   const leaveGems = () => { bench?.table.disconnect(bench.playerId, socket.id); bench = null; };
+  const leaveMahjong = () => { mat?.table.disconnect(mat.playerId, socket.id); mat = null; };
   const enter = (find: () => Room, who: unknown, reply: unknown) => {
     const answer = (r: JoinReply) => { if (typeof reply === 'function') reply(r); };
     try {
@@ -75,6 +84,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
       seat = null;
       leaveTable();
       leaveGems();
+      leaveMahjong();
       room.join(playerId, name, socket.id);
       seat = { room, playerId };
       answer({ ok: true, code: room.code });
@@ -100,6 +110,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
       chair = null;
       if (seat) { seat.room.disconnect(seat.playerId, socket.id); seat = null; }
       leaveGems();
+      leaveMahjong();
       table.join(playerId, name, socket.id);
       chair = { table, playerId };
       answer({ ok: true, code: table.code });
@@ -125,6 +136,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
       bench = null;
       if (seat) { seat.room.disconnect(seat.playerId, socket.id); seat = null; }
       leaveTable();
+      leaveMahjong();
       table.join(playerId, name, socket.id);
       bench = { table, playerId };
       answer({ ok: true, code: table.code });
@@ -141,6 +153,32 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
     }
   };
 
+  const mahjongDown = (find: () => MahjongTable, who: unknown, reply: unknown) => {
+    const answer = (r: JoinReply) => { if (typeof reply === 'function') reply(r); };
+    try {
+      const { playerId, name } = cleanIdentity(who);
+      const table = find();
+      if (mat && (mat.table !== table || mat.playerId !== playerId)) mat.table.disconnect(mat.playerId, socket.id);
+      mat = null;
+      if (seat) { seat.room.disconnect(seat.playerId, socket.id); seat = null; }
+      leaveTable();
+      leaveGems();
+      table.join(playerId, name, socket.id);
+      mat = { table, playerId };
+      answer({ ok: true, code: table.code });
+    } catch (err) {
+      answer({ ok: false, error: message(err) });
+    }
+  };
+  const atMahjong = (fn: (table: MahjongTable, id: string) => void) => {
+    try {
+      if (!mat) throw new RoomError('You are not in a room');
+      fn(mat.table, mat.playerId);
+    } catch (err) {
+      socket.emit('room:error', message(err));
+    }
+  };
+
   socket.on('room:create', (who, reply) => enter(() => rooms.create(cleanGame(who)), who, reply));
   socket.on('room:join', (who, reply) => enter(() => find(rooms, who), who, reply));
   socket.on('table:create', (who, reply) => sitDown(() => {
@@ -151,6 +189,7 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('table:leave', () => { chair?.table.leave(chair.playerId); chair = null; });
   socket.on('table:sit', n => atTable((t, id) => t.sit(id, cleanSeat(n))));
   socket.on('table:stand', () => atTable((t, id) => t.stand(id)));
+  socket.on('table:remove', key => atTable((t, id) => t.remove(id, cleanKey(key))));
   socket.on('table:settings', v => atTable((t, id) => t.setSettings(id, cleanTableSettings(v))));
   socket.on('table:rename', name => atTable((t, id) => t.rename(id, cleanName(name))));
   socket.on('table:start', () => atTable((t, id) => t.start(id)));
@@ -167,13 +206,30 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('gems:leave', () => { bench?.table.leave(bench.playerId); bench = null; });
   socket.on('gems:sit', n => atGems((t, id) => t.sit(id, cleanSeat(n))));
   socket.on('gems:stand', () => atGems((t, id) => t.stand(id)));
+  socket.on('gems:remove', key => atGems((t, id) => t.remove(id, cleanKey(key))));
   socket.on('gems:settings', v => atGems((t, id) => t.setSettings(id, cleanGemsSettings(v))));
   socket.on('gems:rename', name => atGems((t, id) => t.rename(id, cleanName(name))));
   socket.on('gems:start', () => atGems((t, id) => t.start(id)));
   socket.on('gems:act', action => atGems((t, id) => t.act(id, cleanGemsAction(action))));
+  socket.on('mj:create', (who, reply) => mahjongDown(() => {
+    const { settings } = (typeof who === 'object' && who) || {};
+    return mahjong.create(settings === undefined ? undefined : cleanMahjongSettings(settings));
+  }, who, reply));
+  socket.on('mj:join', (who, reply) => mahjongDown(() => find(mahjong, who), who, reply));
+  socket.on('mj:leave', () => { mat?.table.leave(mat.playerId); mat = null; });
+  socket.on('mj:sit', n => atMahjong((t, id) => t.sit(id, cleanSeat(n))));
+  socket.on('mj:stand', () => atMahjong((t, id) => t.stand(id)));
+  socket.on('mj:remove', key => atMahjong((t, id) => t.remove(id, cleanKey(key))));
+  socket.on('mj:settings', v => atMahjong((t, id) => t.setSettings(id, cleanMahjongSettings(v))));
+  socket.on('mj:rename', name => atMahjong((t, id) => t.rename(id, cleanName(name))));
+  socket.on('mj:start', () => atMahjong((t, id) => t.start(id)));
+  socket.on('mj:act', action => atMahjong((t, id) => t.act(id, cleanMahjongAction(action))));
+  socket.on('mj:peek', n => atMahjong((t, id) => t.askPeek(id, cleanSeat(n))));
+  socket.on('mj:peekAnswer', a => atMahjong((t, id) => t.answerPeek(id, cleanKey(a?.key), a?.allow === true)));
   socket.on('room:leave', () => { seat?.room.leave(seat.playerId); seat = null; });
   socket.on('room:sit', () => act((r, id) => r.sit(id)));
   socket.on('room:place', move => act((r, id) => { const { key, to } = cleanPlace(move); r.place(id, key, to); }));
+  socket.on('room:remove', key => act((r, id) => r.remove(id, cleanKey(key))));
   socket.on('room:rules', rules => act((r, id) => r.setRules(id, cleanRules(rules))));
   socket.on('player:rename', name => act((r, id) => r.rename(id, cleanName(name))));
   socket.on('game:start', () => act((r, id) => r.start(id)));
@@ -182,7 +238,28 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('game:rematch', () => act((r, id) => r.rematch(id)));
   socket.on('undo:request', () => act((r, id) => r.requestUndo(id)));
   socket.on('undo:respond', allow => act((r, id) => r.respondUndo(id, allow === true)));
-  socket.on('disconnect', () => { seat?.room.disconnect(seat.playerId, socket.id); leaveTable(); leaveGems(); });
+  // Chat goes to wherever this connection is: a room or one of the tables.
+  const here = (): { place: ChatPlace; id: string } | null =>
+    seat ? { place: seat.room, id: seat.playerId }
+      : chair ? { place: chair.table, id: chair.playerId }
+        : bench ? { place: bench.table, id: bench.playerId }
+          : mat ? { place: mat.table, id: mat.playerId } : null;
+  let lastSaid = 0;
+  socket.on('chat:send', text => {
+    try {
+      const at = here();
+      if (!at) throw new RoomError('You are not in a room');
+      const now = Date.now();
+      if (now - lastSaid < config.chatGapMs) throw new RoomError('Slow down a little');
+      const { message: said, to } = at.place.say(at.id, cleanChat(text));
+      lastSaid = now;
+      if (to.length) socket.nsp.to(to).emit('chat:message', said);
+    } catch (err) {
+      socket.emit('room:error', message(err));
+    }
+  });
+  socket.on('chat:history', reply => { if (typeof reply === 'function') reply(here()?.place.chat.all() ?? []); });
+  socket.on('disconnect', () => { seat?.room.disconnect(seat.playerId, socket.id); leaveTable(); leaveGems(); leaveMahjong(); });
 }
 
 /** Waiting rooms first, then the fullest, so the rooms people can still join are at the top. */
@@ -190,9 +267,9 @@ const byOpenness = (a: RoomSummary, b: RoomSummary) =>
   Number(a.phase !== 'waiting') - Number(b.phase !== 'waiting') || b.players - a.players || a.code.localeCompare(b.code);
 
 /** The status page: the list of open rooms, the admin login, and closing a room. */
-function admin(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, gems: GemsTableManager, logins: GuessLimit) {
+function admin(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, tables: TableManager, gems: GemsTableManager, mahjong: MahjongTableManager, logins: GuessLimit) {
   const address = addressOf(socket);
-  const places = () => [...rooms.all(), ...tables.all(), ...gems.all()];
+  const places = () => [...rooms.all(), ...tables.all(), ...gems.all(), ...mahjong.all()];
   const field = (v: unknown, key: string) => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>)[key] : undefined);
 
   socket.on('rooms:list', (who, reply) => {
@@ -219,7 +296,7 @@ function admin(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, t
     if (!isAdmin(field(req, 'token'))) return reply({ ok: false, error: 'Admin login has expired, log in again' });
     try {
       const code = cleanCode(req);
-      const place = rooms.peek(code) ?? tables.peek(code) ?? gems.peek(code);
+      const place = rooms.peek(code) ?? tables.peek(code) ?? gems.peek(code) ?? mahjong.peek(code);
       if (!place) throw new RoomError('Room not found');
       place.close();
       reply({ ok: true });

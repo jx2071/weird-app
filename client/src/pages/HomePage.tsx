@@ -7,7 +7,7 @@ import { NameEditor } from '../components/NameEditor.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
 import { identity } from '../hooks/usePlayer.ts';
 import { useText } from '../lib/i18n.ts';
-import { BRAND, GEMS_ART, POKER_ART, faceOf } from '../lib/art.ts';
+import { BRAND, GEMS_ART, MAHJONG_ART, POKER_ART, faceOf } from '../lib/art.ts';
 import { roomPath, type SiteGame } from '../lib/paths.ts';
 import { socket } from '../lib/socket.ts';
 import { mainGlass } from '../ui/glass.ts';
@@ -28,6 +28,8 @@ export function HomePage({ game }: { game: SiteGame }) {
         ? await socket.timeout(8000).emitWithAck('table:create', identity())
         : game === 'gems'
           ? await socket.timeout(8000).emitWithAck('gems:create', identity())
+          : game === 'mahjong'
+          ? await socket.timeout(8000).emitWithAck('mj:create', identity())
           : await socket.timeout(8000).emitWithAck('room:create', { ...identity(), game });
       if (reply.ok) { navigate(roomPath(game, reply.code)); return; }
       setError(reply.error);
@@ -38,17 +40,17 @@ export function HomePage({ game }: { game: SiteGame }) {
     setBusy(false);
   };
 
-  const poker = game === 'holdem', gems = game === 'gems';
-  const tabled = poker || gems;
-  const art = game === 'holdem' ? POKER_ART : game === 'gems' ? GEMS_ART : [faceOf(game, 'red'), faceOf(game, 'black')];
+  const poker = game === 'holdem', gems = game === 'gems', mahjong = game === 'mahjong';
+  const tabled = poker || gems || mahjong;
+  const art = game === 'holdem' ? POKER_ART : game === 'gems' ? GEMS_ART : game === 'mahjong' ? MAHJONG_ART : [faceOf(game, 'red'), faceOf(game, 'black')];
   return (
     <div className="ink" data-theme="dark">
       <SiteHeader brand={BRAND[game]} />
       <main className="lobby">
         <div className="pitch">
-          <div className={poker ? 'pair cards' : gems ? 'pair stones' : 'pair'} aria-hidden="true">{art.map(src => <img key={src} src={src} alt="" />)}</div>
+          <div className={poker ? 'pair cards' : gems ? 'pair stones' : mahjong ? 'pair tiles' : 'pair'} aria-hidden="true">{art.map(src => <img key={src} src={src} alt="" />)}</div>
           <h1>{tabled ? t.pokerTitle : t.homeTitle}</h1>
-          <p>{poker ? t.pokerNote : gems ? t.gems.note : t.homeNote}</p>
+          <p>{poker ? t.pokerNote : gems ? t.gems.note : mahjong ? t.mj.note : t.homeNote}</p>
         </div>
         <div className="form">
           <NameEditor />

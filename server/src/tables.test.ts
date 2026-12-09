@@ -58,6 +58,8 @@ describe('Table', () => {
 
   it('keeps a dropped seat for a while, hands the host on, and closes when everyone has gone', () => {
     table.disconnect('a', 's1');
+    expect(view('b').seats[0]).toMatchObject({ name: 'Ann', connected: true });
+    vi.advanceTimersByTime(config.awayMs);
     expect(view('b').seats[0]).toMatchObject({ name: 'Ann', connected: false });
     vi.advanceTimersByTime(config.seatHoldMs);
     expect(view('b')).toMatchObject({ youAreHost: true });
@@ -210,14 +212,14 @@ describe('Table play', () => {
     expect(view('a').hand?.result?.uncontested).toBe(true);
   });
 
-  it('waits only a moment on a player to act who has gone offline', () => {
+  it('keeps the usual clock for a player whose connection dropped only a moment ago', () => {
     table.join('b', 'Bo', 's2');
     table.start('a');
     const id = actor()!;
     table.disconnect(id, id === 'a' ? 's1' : 's2');
     const other = id === 'a' ? 'b' : 'a';
-    expect(view(other).hand?.msLeft).toBe(config.offlineActMs);
-    vi.advanceTimersByTime(config.offlineActMs);
+    expect(view(other).hand?.msLeft).toBe(config.actMs);
+    vi.advanceTimersByTime(config.actMs);
     expect(view(other).hand?.result?.uncontested).toBe(true);
   });
 
@@ -314,7 +316,7 @@ describe('A casual table', () => {
     table.postBlind(seatOf(big));
     const id = actor()!;
     table.disconnect(id, `s${'abc'.indexOf(id) + 1}`);
-    vi.advanceTimersByTime(config.offlineActMs);
+    vi.advanceTimersByTime(config.awayMs + config.offlineActMs);
     expect(view(id === 'a' ? 'b' : 'a').seats[view(id).yourSeat!]?.folded).toBe(true);
   });
 });
