@@ -14,6 +14,7 @@ const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(
 
 /** Checks an account and password. The hash is computed even for a wrong account, so timing says nothing. */
 export function passwordMatches(account: string, password: string): boolean {
+  if (!config.adminAccount || !config.adminPasswordHash) return false;
   const [salt = '', hash = ''] = config.adminPasswordHash.split('.');
   const given = scryptSync(password, salt, 32);
   return same(given, Buffer.from(hash, 'base64url')) && same(Buffer.from(account), Buffer.from(config.adminAccount));

@@ -1,3 +1,12 @@
+import { existsSync } from 'node:fs';
+
+/*
+ * Settings kept out of the repository (the admin login) come from the environment, or from server/.env when it exists.
+ * That file is ignored by git and never sent by deploy.sh: on the server it lives in the app's server folder.
+ */
+const envFile = new URL('../.env', import.meta.url);
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
 export const config = {
   port: Number(process.env.PORT ?? 3101),
   /** Local only by default. Set HOST=0.0.0.0 to accept other devices. */
@@ -20,7 +29,10 @@ export const config = {
   /** How long the table waits on a player to act who has gone offline. */
   offlineActMs: 3_000,
   betweenHandsMs: 5_000,
-  /** The admin account. The password is stored only as `salt.hash` (scrypt, 32 bytes, base64url). Either can be set from the environment. */
+  /**
+   * The admin account, and its password stored only as `salt.hash` (scrypt, 32 bytes, base64url).
+   * Both come from ADMIN_ACCOUNT and ADMIN_PASSWORD_HASH; with either missing, no one can sign in as admin.
+   */
   adminAccount: process.env.ADMIN_ACCOUNT ?? '',
   adminPasswordHash: process.env.ADMIN_PASSWORD_HASH ?? '',
   /** How long an admin login lasts. */

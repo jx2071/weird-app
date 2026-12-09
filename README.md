@@ -48,18 +48,24 @@ Rooms and tables:
 - A player counts as away after 2 minutes offline. Reloading or reconnecting before then keeps their seat.
 - Public rooms appear on `/rooms`, which also has an admin view.
 
-Configuration is in `server/src/config.ts`. These can be set from the environment:
+Configuration is in `server/src/config.ts`. These come from the environment, or from `server/.env`, which git ignores:
 
-| Variable | Default |
+| Variable | What it sets |
 |---|---|
-| `PORT` | `3101` |
-| `HOST` | `127.0.0.1` |
-| `ADMIN_ACCOUNT` | set on the server |
-| `ADMIN_PASSWORD_HASH` | the scrypt hash in `config.ts` |
+| `PORT` | The server's port, `3101` by default |
+| `HOST` | The address it listens on, `127.0.0.1` by default |
+| `ADMIN_ACCOUNT` | The admin account name |
+| `ADMIN_PASSWORD_HASH` | The admin password as `salt.hash` (scrypt, 32 bytes, base64url) |
+
+With either admin setting missing, no one can sign in as admin. To make a hash:
+
+```bash
+node -e 'const c=require("crypto"),s=c.randomBytes(16).toString("base64url");console.log(s+"."+c.scryptSync(process.argv[1],s,32).toString("base64url"))' 'your password'
+```
 
 ## Deploying
 
-`./deploy.sh` tests, builds and updates https://xjy.nyc. Deploying restarts the server, which ends any games in progress. The script's health check runs 3 seconds after the restart, so a slow start can report a failure while the site is fine.
+Deploying uses a local script, `deploy.sh`, that git ignores, so the server's address and layout stay out of the repository. It tests, builds, uploads and restarts the live site, which ends any games in progress. The server keeps its own `server/.env` with the admin settings.
 
 ## Credits
 

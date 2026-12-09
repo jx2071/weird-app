@@ -9,15 +9,22 @@ import { config } from './config.ts';
 
 // The tests log in with a throwaway password, so the real one never appears in the repository.
 const PASSWORD = 'test-password-123';
-const realHash = config.adminPasswordHash;
-beforeAll(() => { config.adminPasswordHash = `testsalt.${scryptSync(PASSWORD, 'testsalt', 32).toString('base64url')}`; });
-afterAll(() => { config.adminPasswordHash = realHash; });
+const ACCOUNT = 'tester';
+const real = { account: config.adminAccount, hash: config.adminPasswordHash };
+beforeAll(() => { config.adminAccount = ACCOUNT; config.adminPasswordHash = `testsalt.${scryptSync(PASSWORD, 'testsalt', 32).toString('base64url')}`; });
+afterAll(() => { config.adminAccount = real.account; config.adminPasswordHash = real.hash; });
 
 describe('admin login', () => {
   it('accepts only the admin account and password', () => {
-    expect(passwordMatches('tester', PASSWORD)).toBe(true);
-    expect(passwordMatches('tester', `${PASSWORD}x`)).toBe(false);
+    expect(passwordMatches(ACCOUNT, PASSWORD)).toBe(true);
+    expect(passwordMatches(ACCOUNT, `${PASSWORD}x`)).toBe(false);
     expect(passwordMatches('admin', PASSWORD)).toBe(false);
+  });
+
+  it('lets no one in when the login is not set', () => {
+    const saved = config.adminAccount;
+    config.adminAccount = '';
+    try { expect(passwordMatches('', PASSWORD)).toBe(false); } finally { config.adminAccount = saved; }
   });
 
   it('trusts only its own unexpired tokens', () => {
@@ -59,11 +66,11 @@ describe('the status page over sockets', () => {
     expect(seen.rooms.map(r => r.code)).toEqual([openCode]);
     expect(seen.rooms[0]).toMatchObject({ kind: 'gems', phase: 'waiting', players: 1, seats: DEFAULT_GEMS.seats, host: 'Ann', listed: true, casual: true });
 
-    const wrong: AdminReply = await viewer.emitWithAck('admin:login', { account: 'tester', password: 'nope' });
+    const wrong: AdminReply = await viewer.emitWithAck('admin:login', { account: ACCOUNT, password: 'nope' });
     expect(wrong).toEqual({ ok: false, error: 'Wrong account or password' });
     expect(await viewer.emitWithAck('admin:close', { token: 'forged', code: openCode })).toEqual({ ok: false, error: 'Admin login has expired, log in again' });
 
-    const login: AdminReply = await viewer.emitWithAck('admin:login', { account: 'tester', password: PASSWORD });
+    const login: AdminReply = await viewer.emitWithAck('admin:login', { account: ACCOUNT, password: PASSWORD });
     const token = login.ok ? login.token : '';
     const all: RoomsReply = await viewer.emitWithAck('rooms:list', { token });
     expect(all.admin).toBe(true);
@@ -80,8 +87,8 @@ describe('the status page over sockets', () => {
 
   it('stops guessing the password after a few tries', async () => {
     const s = client();
-    for (let i = 0; i < 5; i++) await s.emitWithAck('admin:login', { account: 'tester', password: `guess${i}` });
-    const blocked: AdminReply = await s.emitWithAck('admin:login', { account: 'tester', password: PASSWORD });
+    for (let i = 0; i < 5; i++) await s.emitWithAck('admin:login', { account: ACCOUNT, password: `guess${i}` });
+    const blocked: AdminReply = await s.emitWithAck('admin:login', { account: ACCOUNT, password: PASSWORD });
     expect(blocked).toEqual({ ok: false, error: 'Too many tries, wait a minute' });
   });
 });
