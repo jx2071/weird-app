@@ -211,7 +211,7 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .seat.empty b { color: var(--text-2); font-weight: 400; }
 .audience { display: grid; gap: 8px; }
 .audience ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.audience li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 0 4px; border-top: 1px solid var(--line); }
+.audience li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 12px 4px; border-top: 1px solid var(--line); }
 .audience li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .audience li > div:first-child > b { font-weight: 500; font-size: 14px; }
 .audience li > div:first-child > span { display: block; font-size: 13px; color: var(--text-2); }
@@ -810,6 +810,7 @@ button.tc:disabled { opacity: .35; cursor: default; }
 .mjinfo { position: absolute; inset: 18%; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; pointer-events: none; }
 .mjinfo .round { font-size: 12px; color: var(--text-2); }
 .mjinfo .left { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mjinfo .left em { display: block; font-style: normal; color: var(--text-2); }
 .mjboard.going .mjinfo { place-content: stretch; grid-template: auto 1fr auto / 1fr 1fr; gap: 0; }
 .mjboard.going .mjinfo .round { grid-area: 1 / 1; justify-self: start; text-align: start; max-width: 9em; }
 .mjboard.going .mjinfo .wildshow { grid-area: 1 / 2; justify-self: end; }
@@ -929,7 +930,8 @@ button.tc:disabled { opacity: .35; cursor: default; }
   @keyframes dmfade { 0%, 70% { opacity: 1; } to { opacity: 0; } }
 }
 
-.chatlog { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: min(60vh, 480px); overflow-y: auto; overscroll-behavior: contain; }
+.chatlog { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: min(60vh, 480px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.chatlog::-webkit-scrollbar { display: none; }
 .chatlog li { display: grid; justify-items: start; gap: 4px; }
 .chatlog li > div { display: flex; align-items: baseline; gap: 8px; }
 .chatlog b { font-size: 13px; font-weight: 500; color: var(--text-2); }

@@ -1,4 +1,4 @@
-import { KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { CLAIM_SECONDS, DEFAULT_MAHJONG, KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -96,16 +96,17 @@ export function cleanGemsSettings(v: unknown): GemsSettings {
   return { seats, target, listed: cleanListed(listed) };
 }
 export function cleanMahjongSettings(v: unknown): MahjongSettings {
-  const { rounds, listed } = record(v);
+  const { rounds, claimSeconds = DEFAULT_MAHJONG.claimSeconds, listed } = record(v);
   if (rounds !== 1 && rounds !== 4) throw new RoomError('Bad request');
-  return { rounds, listed: cleanListed(listed) };
+  if (!CLAIM_SECONDS.includes(claimSeconds as never)) throw new RoomError('Bad request');
+  return { rounds, claimSeconds: claimSeconds as number, listed: cleanListed(listed) };
 }
 /** A mahjong move, by shape only: the hand checks it against the rules. */
 export function cleanMahjongAction(v: unknown): MahjongAction {
   const a = record(v);
   const tile = (x: unknown) => { if (!Number.isInteger(x) || (x as number) < 0 || (x as number) >= KIND_COUNT * 4) throw new RoomError('Bad request'); return x as number; };
   switch (a.type) {
-    case 'roll': case 'win': case 'pass': return { type: a.type };
+    case 'roll': case 'win': case 'pass': case 'rob': return { type: a.type };
     case 'discard': return { type: 'discard', tile: tile(a.tile) };
     case 'kong': {
       if (!Number.isInteger(a.kind) || (a.kind as number) < 0 || (a.kind as number) >= KIND_COUNT) throw new RoomError('Bad request');

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from './config.ts';
 import { TILE_COUNT, kindOf, planWall } from '@xiangqi/shared';
 import { MahjongHand, MahjongMatch, type Rig } from './mahjong/MahjongGame.ts';
-import { CLAIM_MS, MahjongTable } from './rooms/MahjongTable.ts';
+import { MahjongTable } from './rooms/MahjongTable.ts';
+const CLAIM_MS = 8_000;
 
 /** Kinds from short names: '1m' 萬, '1p' 筒, '1s' 條, and E S W N C F P for 東南西北中發白. */
 const K = (s: string) => s.trim().split(/\s+/).filter(Boolean).map(t => {
@@ -122,6 +123,88 @@ describe('a mahjong hand', () => {
     expect(h.players[0]!.discards).toEqual([]);
   });
 
+  it('allows only a kong once 4 tiles or fewer are left to draw', () => {
+    const chowPung = () => table({ 0: ['3m E C C C S S S W W W N N', 'P'], 1: ['1m 2m 4p 7p 2s 5s 8s 6m 9m 1s 3p 6s 9s'], 2: ['3m 3m 8p 3s 6s 9s 1p 4s 7s 2p 5p 7m 8m'] });
+    const five = chowPung();
+    five.live.splice(5);
+    five.act(0, { type: 'discard', tile: has(five, 0, '3m') });
+    expect(five.claimOptions(2, five.claim!.tile, 0).pung).toBe(true);
+
+    const four = chowPung();
+    four.live.splice(4);
+    four.act(0, { type: 'discard', tile: has(four, 0, '3m') });
+    // Nobody may chow or pong, so play just moves on to 下家.
+    expect(four.step).toBe('act');
+    expect(four.turn).toBe(1);
+    expect(four.claimOptions(1, has(four, 1, '1m'), 0)).toEqual({ pung: false, kong: false, chows: [] });
+
+    const kong = table({ 0: ['1p 4p 7p 2m 5m 8m E S W N C F F', '9s'], 1: ['9s 9s 9s 1s 2s 3s 4s 5s 6s 7s 7s C C'] });
+    kong.live.splice(4);
+    kong.act(0, { type: 'discard', tile: has(kong, 0, '9s') });
+    expect(kong.claimOptions(1, kong.claim!.tile, 0)).toEqual({ pung: false, kong: true, chows: [] });
+    kong.act(1, { type: 'claim', claim: 'kong' });
+    expect(kong.players[1]!.melds[0]!.type).toBe('kong');
+  });
+
+  it('offers no set that would leave the hand unable to win', () => {
+    // Seat 1 has chowed 條 already, so only 條 and honour sets can still make a winning hand.
+    const h = table({ 1: ['1p 1p 2m 4m 7s 8s F F 9m 9m'] });
+    h.players[1]!.melds.push({ type: 'chow', tiles: [fresh(h, '1s'), fresh(h, '2s'), fresh(h, '3s')], from: 0, claimed: 0, concealed: false });
+    const options = (name: string) => h.claimOptions(1, fresh(h, name), 0);
+    expect(options('1p').pung).toBe(false);
+    expect(options('3m').chows).toEqual([]);
+    expect(options('6s').chows).toHaveLength(1);
+    expect(options('F').pung).toBe(true);
+
+    // Without that chow, the same tiles are all offered.
+    h.players[1]!.melds = [];
+    expect(options('1p').pung).toBe(true);
+    expect(options('3m').chows).toHaveLength(1);
+  });
+
+  describe('搶槓', () => {
+    // Seat 0 has 碰 3條 and draws the fourth; seat 2 wins on 3條.
+    const robbable = () => {
+      const h = table({ 0: ['1p 4p 7p 2m 5m 8m S W N C', '3s'], 2: ['1s 2s 4s 5s 6s 7s 8s 9s 9s 9s E E E'], 3: [FILL[3]] });
+      const drawn = h.players[0]!.drawn!;
+      const pung = [0, 1, 2, 3].map(c => K('3s')[0]! * 4 + c).filter(t => t !== drawn);
+      h.players[0]!.melds.push({ type: 'pung', tiles: pung, from: 3, claimed: null, concealed: false });
+      return h;
+    };
+
+    it('lets a player who wins on the added tile rob the kong, and the konger pays for everyone', () => {
+      const h = robbable();
+      const tile = h.players[0]!.drawn!;
+      h.act(0, { type: 'kong', kind: K('3s')[0]! });
+      expect(h.step).toBe('claim');
+      expect(h.claim).toMatchObject({ tile, from: 0, rob: true, deciding: new Set([2]) });
+      const score = h.robScore(2, tile)!;
+      h.act(2, { type: 'rob' });
+      expect(h.result).toMatchObject({ winner: 2, winTile: tile, robbedFrom: 0 });
+      expect(h.result!.deltas).toEqual([-score.total * 3, 0, score.total * 3, 0]);
+      expect(h.players[0]!.melds[0]!.type).toBe('pung');
+    });
+
+    it('makes the kong when nobody robs it', () => {
+      const h = robbable();
+      h.act(0, { type: 'kong', kind: K('3s')[0]! });
+      h.act(2, { type: 'pass' });
+      expect(h.step).toBe('act');
+      expect(h.turn).toBe(0);
+      expect(h.players[0]!.melds[0]!.type).toBe('kong');
+      expect(h.players[0]!.melds[0]!.tiles).toHaveLength(4);
+      expect(h.players[0]!.drawn).not.toBeNull();
+    });
+
+    it('never offers to rob a concealed kong', () => {
+      const h = table({ 0: ['3s 3s 3s 1p 4p 7p 2m 5m 8m S W N C', '3s'], 2: ['1s 2s 4s 5s 6s 7s 8s 9s 9s 9s E E E'], 3: [FILL[3]] });
+      h.act(0, { type: 'kong', kind: K('3s')[0]! });
+      expect(h.step).toBe('act');
+      expect(h.players[0]!.melds[0]).toMatchObject({ type: 'kong', concealed: true });
+      expect(() => h.act(2, { type: 'rob' })).toThrow();
+    });
+  });
+
   it('nobody claims a wild', () => {
     const h = table({ 0: ['P E C C C S S S W W W N N', '9p'], 2: ['P P 8p 3s 6s 9s 1p 4s 7s F S W N'] });
     h.act(0, { type: 'discard', tile: has(h, 0, 'P') });
@@ -219,7 +302,7 @@ describe('a mahjong match', () => {
       m.act(m.dealer, { type: 'roll' });
       const h = m.hand;
       h.step = 'done';
-      h.result = { winner, hand: [], melds: [], winTile: null, score: null, deltas: [0, 0, 0, 0] };
+      h.result = { winner, hand: [], melds: [], winTile: null, score: null, deltas: [0, 0, 0, 0], robbedFrom: null };
       (m as unknown as { afterPlay: () => void }).afterPlay();
       if (m.over) break;
     }
@@ -263,6 +346,22 @@ describe('MahjongTable', () => {
     expect(v.play!.hand.wall.reduce((x, y) => x + y, 0)).toBe(136 - 53);
   });
 
+  it('shows a concealed kong to everyone', () => {
+    table.start('a');
+    const h = (table as unknown as { match: MahjongMatch }).match.hand;
+    h.act(h.dealer, { type: 'roll' });
+    const p = h.players[h.turn]!;
+    const kind = kindOf(p.tiles[0]!);
+    const four = [0, 1, 2, 3].map(c => kind * 4 + c);
+    for (const q of h.players) { q.tiles = q.tiles.filter(x => !four.includes(x)); if (q.drawn !== null && four.includes(q.drawn)) q.drawn = null; }
+    p.tiles.push(four[0]!, four[1]!, four[2]!);
+    p.drawn = four[3]!;
+    if (h.wild === kind) h.wild = (kind + 1) % 34;
+    h.act(h.turn, { type: 'kong', kind });
+    const seen = (id: string) => view(id).play!.players.find(x => x.seat === p.seat)!.melds[0]!;
+    for (const id of people) expect(seen(id)).toMatchObject({ type: 'kong', concealed: true, tiles: four });
+  });
+
   it('lets a watcher see the hands of players who allow it, until they take it back', () => {
     table.join('e', 'E', 's4');
     table.join('f', 'F', 's5');
@@ -300,6 +399,43 @@ describe('MahjongTable', () => {
     table.leave('e');
     table.join('e', 'E', 's6');
     expect(view('e').play!.players.every(p => p.hand === null)).toBe(true);
+  });
+
+  describe('time to claim', () => {
+    /** Starts a match and opens a claim that seats 1 and 2 are deciding. */
+    const claiming = (claimSeconds: number) => {
+      table.setSettings('a', { rounds: 1, claimSeconds, listed: true });
+      table.start('a');
+      table.act('a', { type: 'roll' });
+      const h = (table as unknown as { match: MahjongMatch }).match.hand;
+      h.claim = { tile: h.players[0]!.tiles[0]!, from: 0, deciding: new Set([1, 2]), picks: new Map(), rob: false };
+      h.step = 'claim';
+      (table as unknown as { startClock: () => void }).startClock();
+      return h;
+    };
+
+    it('runs out after the chosen time', () => {
+      const h = claiming(5);
+      vi.advanceTimersByTime(4_999);
+      expect(h.step).toBe('claim');
+      vi.advanceTimersByTime(1);
+      expect(h.step).not.toBe('claim');
+    });
+
+    it('waits as long as it takes in a casual game', () => {
+      const h = claiming(0);
+      vi.advanceTimersByTime(60 * 60_000);
+      expect(h.step).toBe('claim');
+      expect(view('a').settings.claimSeconds).toBe(0);
+    });
+
+    it('still passes for someone away, so nobody waits on them', () => {
+      const h = claiming(0);
+      table.disconnect('c', 's2');
+      vi.advanceTimersByTime(config.awayMs + config.offlineActMs + 10);
+      expect(h.step).toBe('claim');
+      expect([...h.claim!.deciding]).toEqual([1]);
+    });
   });
 
   it('plays for someone who is away, and gives their seat back when they return', () => {

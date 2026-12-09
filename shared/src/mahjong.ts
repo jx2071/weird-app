@@ -31,6 +31,8 @@ export const SUIT_NAMES = ['萬', '筒', '條'] as const;
 export const WALL = 17;
 export const WALL_STACKS = 68;
 export const SEATS = 4;
+/** With this many tiles or fewer left to draw, a discard can no longer be chowed or punged, only konged. */
+export const KONG_ONLY_LEFT = 4;
 const ring = (n: number) => ((n % WALL_STACKS) + WALL_STACKS) % WALL_STACKS;
 
 export interface WallPlan {
@@ -150,6 +152,15 @@ export interface HandInput {
   roundWind: number;
 }
 
+/**
+ * Whether sets laid down could still be part of a winning hand. Every winning hand is one suit at most (混一色, 清一色,
+ * 清風牌) or has no chow (碰碰胡), so a chow with sets of two suits, or sets of two suits with a chow, can never win.
+ */
+export function setsCanWin(sets: readonly { type: MeldType; kind: Kind }[]): boolean {
+  const suits = new Set(sets.filter(s => !isHonor(s.kind)).map(s => mjSuit(s.kind)));
+  return suits.size <= 1 || sets.every(s => s.type !== 'chow');
+}
+
 /** The best way to read a winning hand, with its 番 lines, or null when it is not one of the winning hands. */
 export function bestHand({ hand, melds, wild, seatWind, roundWind }: HandInput): { lines: FanLine[]; base: number } | null {
   const sets = 4 - melds.length;
@@ -197,9 +208,12 @@ export const multiply = (base: number, mults: MultKey[]) => mults.reduce((n, m) 
 export interface MahjongSettings {
   /** 1 plays the 東 round only; 4 plays 東, 南, 西 and 北. */
   rounds: 1 | 4;
+  /** Seconds to claim a discard (吃, 碰, 槓), rob a kong or answer a duel; 0 is a casual game with no clock at all. */
+  claimSeconds: number;
   listed: boolean;
 }
-export const DEFAULT_MAHJONG: MahjongSettings = { rounds: 1, listed: true };
+export const CLAIM_SECONDS = [0, 5, 8, 15] as const;
+export const DEFAULT_MAHJONG: MahjongSettings = { rounds: 1, claimSeconds: 8, listed: true };
 
 export type ClaimKind = 'pung' | 'kong' | 'chow';
 export type MahjongAction =
@@ -210,13 +224,16 @@ export type MahjongAction =
   | { type: 'win' }
   /** On your turn: a kong of four from your hand, or the fourth tile onto a pung you laid down. */
   | { type: 'kong'; kind: Kind }
+  /** 搶槓: win on the tile another player is adding to their pung. */
+  | { type: 'rob' }
   /** Claim the tile just discarded. A chow names the two tiles from your hand. */
   | { type: 'claim'; claim: ClaimKind; tiles?: number[] }
   | { type: 'pass' }
   /** Join the duel, or stay out of it. */
   | { type: 'duel'; join: boolean };
 
-export interface MjMeldView { type: MeldType; tiles: (number | null)[]; from: number | null; claimed: number | null }
+/** A set laid down. Everyone sees every set, a concealed kong (暗槓) too; it just cannot be robbed. */
+export interface MjMeldView { type: MeldType; tiles: (number | null)[]; from: number | null; claimed: number | null; concealed: boolean }
 
 export interface MjPlayer extends TablePerson {
   seat: number;
@@ -255,6 +272,8 @@ export interface MjResult {
   score: Score | null;
   /** Points won or lost this hand, by seat. */
   deltas: number[];
+  /** 搶槓: the seat whose kong was robbed, who pays for everyone. */
+  robbedFrom: number | null;
 }
 
 export interface MjHand {
@@ -274,8 +293,8 @@ export interface MjHand {
   step: 'roll' | 'act' | 'claim' | 'duel' | 'done';
   /** The latest discard still on the table, and who threw it; null once claimed. */
   discard: { tile: number; seat: number } | null;
-  /** The discard others may claim, and who is still deciding. */
-  claim: { tile: number; from: number; deciding: number[] } | null;
+  /** The discard others may claim, and who is still deciding. With `rob`, the tile is one being added to a pung, and it can only be robbed to win (搶槓). */
+  claim: { tile: number; from: number; deciding: number[]; rob: boolean } | null;
   duel: { members: number[]; asking: number[]; out: number[] } | null;
   last: MjLast | null;
   result: MjResult | null;
@@ -288,7 +307,8 @@ export interface MjOptions {
   /** You may declare a win; this is what it scores. */
   win: Score | null;
   kongs: Kind[];
-  claim: { pung: boolean; kong: boolean; chows: number[][] } | null;
+  /** What you may claim; `rob` is what robbing the kong would score. */
+  claim: { pung: boolean; kong: boolean; chows: number[][]; rob: Score | null } | null;
   duel: boolean;
 }
 

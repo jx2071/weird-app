@@ -18,8 +18,7 @@ export interface MahjongHooks {
   onRemoved: (socketId: string, message: Message) => void;
 }
 
-/** How long everyone has to claim a discard, and to answer a duel. */
-export const CLAIM_MS = 8_000;
+/** How long a duel answer waits, when the table has a clock at all. The time to claim is a table setting. */
 export const DUEL_MS = 20_000;
 /** How quickly someone sitting out a duel draws and discards. */
 const OUT_MS = 900;
@@ -149,10 +148,15 @@ export class MahjongTable {
     const waiting = match.waitingOn();
     if (!waiting.length) return;
     const run = (ms: number, fn: () => void) => { this.clock = setTimeout(() => { fn(); this.afterPlay(); }, ms); };
-    if (waiting.every(s => hand.isOut(s) || !this.online(s))) {
+    const stuck = waiting.filter(s => hand.isOut(s) || !this.online(s));
+    if (stuck.length === waiting.length) {
       return run(waiting.every(s => hand.isOut(s)) ? OUT_MS : config.offlineActMs, () => match.autoAct(waiting));
     }
-    if (!hand.over && hand.step === 'claim') return run(CLAIM_MS, () => match.expireClaims());
+    // Someone away while others decide a claim or a duel passes for themselves, so nobody waits on them.
+    if (stuck.length && !hand.over && (hand.step === 'claim' || hand.step === 'duel')) return run(config.offlineActMs, () => match.autoAct(stuck));
+    const seconds = this.settings.claimSeconds;
+    if (!seconds) return;
+    if (!hand.over && hand.step === 'claim') return run(seconds * 1000, () => match.expireClaims());
     if (!hand.over && hand.step === 'duel') return run(DUEL_MS, () => match.autoAct(waiting));
   }
 
@@ -228,7 +232,7 @@ export class MahjongTable {
   }
 
   private meldView(m: Meld, shown: boolean): MjMeldView {
-    return { type: m.type, tiles: m.concealed && !shown ? m.tiles.map(() => null) : [...m.tiles], from: m.from, claimed: m.claimed };
+    return { type: m.type, tiles: [...m.tiles], from: m.from, claimed: m.claimed, concealed: m.concealed };
   }
 
   private handView(): MjHand {
@@ -248,11 +252,11 @@ export class MahjongTable {
       turn: h.turn,
       step: h.step,
       discard: h.latest && { ...h.latest },
-      claim: h.claim && { tile: h.claim.tile, from: h.claim.from, deciding: [...h.claim.deciding] },
+      claim: h.claim && { tile: h.claim.tile, from: h.claim.from, deciding: [...h.claim.deciding], rob: h.claim.rob },
       duel: h.duel && { members: [...h.duel.members], asking: [...h.duel.asking], out: [...h.duel.out] },
       last: h.last,
       result: r && {
-        winner: r.winner, hand: r.hand, winTile: r.winTile, score: r.score, deltas: r.deltas,
+        winner: r.winner, hand: r.hand, winTile: r.winTile, score: r.score, deltas: r.deltas, robbedFrom: r.robbedFrom,
         melds: r.melds.map(m => this.meldView(m, true)),
       },
     };
@@ -288,7 +292,10 @@ export class MahjongTable {
     const match = this.match;
     if (!match || match.over || seat === null) return null;
     const h = match.hand;
-    const claim = h.step === 'claim' && h.claim?.deciding.has(seat) ? h.claimOptions(seat, h.claim.tile, h.claim.from) : null;
+    const c = h.step === 'claim' && h.claim?.deciding.has(seat) ? h.claim : null;
+    const claim = !c ? null
+      : c.rob ? { pung: false, kong: false, chows: [], rob: h.robScore(seat, c.tile) }
+      : { ...h.claimOptions(seat, c.tile, c.from), rob: null };
     return {
       roll: match.waitingOn().includes(seat) && (h.over || h.step === 'roll'),
       discard: !h.over && h.step === 'act' && h.turn === seat && !h.isOut(seat),
@@ -365,7 +372,7 @@ export class MahjongTable {
     return {
       kind: 'mahjong', code: this.code, phase: this.phase,
       players: this.seated.length, seats: SEATS, watching: this.watchers.length,
-      host: this.members.find(m => m.id === this.hostId)?.name ?? '', listed: this.settings.listed, casual: true,
+      host: this.members.find(m => m.id === this.hostId)?.name ?? '', listed: this.settings.listed, casual: this.settings.claimSeconds === 0,
     };
   }
 

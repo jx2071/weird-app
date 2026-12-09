@@ -1,7 +1,6 @@
 import {
   SEATS, TILE_COUNT, WALL_STACKS, bestHand, isHonor, kindOf, multiply, planWall, shuffle,
-  type ClaimKind, type Kind, type MahjongAction, type Meld, type MjLast, type MultKey, type Score, type WallPlan,
-} from '@xiangqi/shared';
+  type ClaimKind, type Kind, type MahjongAction, type Meld, type MjLast, type MultKey, type Score, type WallPlan, type MeldType, KONG_ONLY_LEFT, setsCanWin } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 interface Hand {
@@ -21,6 +20,8 @@ export interface MjOutcome {
   winTile: number | null;
   score: Score | null;
   deltas: number[];
+  /** 搶槓: the seat whose kong was robbed, who pays for everyone. */
+  robbedFrom: number | null;
 }
 
 /** Fixed dice and tile order, for tests. `slots` gives the tile at each wall slot. */
@@ -52,7 +53,8 @@ export class MahjongHand {
   /** Where the tile just drawn came from, and whether it was the last one in the wall. */
   private source: 'live' | 'kong' | null = null;
   private lastTile = false;
-  claim: { tile: number; from: number; deciding: Set<number>; picks: Map<number, { claim: ClaimKind; tiles: number[] }> } | null = null;
+  /** A discard others may claim; or, with `rob`, a tile being added to a pung that others may rob to win (搶槓). */
+  claim: { tile: number; from: number; deciding: Set<number>; picks: Map<number, { claim: ClaimKind; tiles: number[] }>; rob: boolean } | null = null;
   /** How many times each seat has claimed off each other seat. */
   private claims = Array.from({ length: SEATS }, () => Array<number>(SEATS).fill(0));
   duel: { members: number[]; asking: number[]; out: number[]; then: 'act' | 'kongDraw' } | null = null;
@@ -112,6 +114,7 @@ export class MahjongHand {
       case 'win': return this.win(seat);
       case 'kong': return this.selfKong(seat, action.kind);
       case 'claim': return this.pick(seat, action.claim, action.tiles ?? []);
+      case 'rob': return this.rob(seat);
       case 'pass': return this.pass(seat);
       case 'duel': return this.answerDuel(seat, action.join);
     }
@@ -179,7 +182,7 @@ export class MahjongHand {
   private exhaust() {
     this.step = 'done';
     this.claim = null;
-    this.result = { winner: null, hand: null, melds: [], winTile: null, score: null, deltas: Array(SEATS).fill(0) };
+    this.result = { winner: null, hand: null, melds: [], winTile: null, score: null, deltas: Array(SEATS).fill(0), robbedFrom: null };
   }
 
   /* Your turn. */
@@ -212,7 +215,11 @@ export class MahjongHand {
     const k = kindOf(tile);
     const same = this.players[seat]!.tiles.filter(t => kindOf(t) === k);
     const chows: number[][] = [];
-    if (seat === next(from) && !isHonor(k)) {
+    // In the last few tiles of the wall only a kong may be called.
+    const kongOnly = this.live.length <= KONG_ONLY_LEFT;
+    // Nobody is offered a set that would leave their hand unable to win.
+    const fits = (type: MeldType, kind: Kind) => this.setsFit(seat, type, kind);
+    if (!kongOnly && seat === next(from) && !isHonor(k)) {
       const r = k % 9;
       const has = (d: number) => {
         const want = k + d;
@@ -221,10 +228,16 @@ export class MahjongHand {
       };
       for (const [a, b] of [[-2, -1], [-1, 1], [1, 2]] as const) {
         const x = has(a), y = has(b);
-        if (x !== undefined && y !== undefined) chows.push([x, y]);
+        if (x !== undefined && y !== undefined && fits('chow', k + a)) chows.push([x, y]);
       }
     }
-    return { pung: same.length >= 2, kong: same.length >= 3 && this.kongSlot(true) !== null, chows };
+    return { pung: !kongOnly && same.length >= 2 && fits('pung', k), kong: same.length >= 3 && fits('kong', k) && this.kongSlot(true) !== null, chows };
+  }
+
+  /** Whether a player's sets, with one more of this type and kind, could still make a winning hand. */
+  private setsFit(seat: number, type: MeldType, kind: Kind) {
+    const sets = this.players[seat]!.melds.map(m => ({ type: m.type, kind: kindOf(m.tiles[0]!) }));
+    return setsCanWin([...sets, { type, kind }]);
   }
 
   private openClaims(from: number, tile: number) {
@@ -234,13 +247,13 @@ export class MahjongHand {
       if (o.pung || o.kong || o.chows.length) deciding.add(s);
     }
     if (!deciding.size) return this.drawFrom(next(from), 'live');
-    this.claim = { tile, from, deciding, picks: new Map() };
+    this.claim = { tile, from, deciding, picks: new Map(), rob: false };
     this.step = 'claim';
   }
 
   private pick(seat: number, claim: ClaimKind, tiles: number[]) {
     const c = this.claim;
-    if (this.step !== 'claim' || !c || !c.deciding.has(seat)) throw new RoomError('That is not allowed now');
+    if (this.step !== 'claim' || !c || c.rob || !c.deciding.has(seat)) throw new RoomError('That is not allowed now');
     const o = this.claimOptions(seat, c.tile, c.from);
     const ok = claim === 'pung' ? o.pung : claim === 'kong' ? o.kong
       : o.chows.some(pair => tiles.length === 2 && pair.every(t => tiles.includes(t)));
@@ -267,6 +280,12 @@ export class MahjongHand {
   /** A pung or kong wins straight away; a chow waits until nobody else could still pung. */
   private settleClaims() {
     const c = this.claim!;
+    // Nobody robbed the kong: it goes ahead.
+    if (c.rob) {
+      if (c.deciding.size) return;
+      this.claim = null;
+      return this.addToPung(c.from, c.tile);
+    }
     const picks = [...c.picks.entries()];
     const strong = picks.find(([, p]) => p.claim !== 'chow');
     if (!strong && c.deciding.size) return;
@@ -320,7 +339,7 @@ export class MahjongHand {
     for (const t of all) {
       const k = kindOf(t);
       if (k === this.wild) continue;
-      if (all.filter(x => kindOf(x) === k).length === 4) kinds.add(k);
+      if (all.filter(x => kindOf(x) === k).length === 4 && this.setsFit(seat, 'kong', k)) kinds.add(k);
       if (p.melds.some(m => m.type === 'pung' && kindOf(m.tiles[0]!) === k)) kinds.add(k);
     }
     return [...kinds];
@@ -336,15 +355,64 @@ export class MahjongHand {
     if (pung) {
       const tile = mine[0]!;
       p.tiles = p.tiles.filter(t => t !== tile);
-      pung.type = 'kong';
-      pung.tiles.push(tile);
-      this.mark('kong', seat, tile);
-    } else {
-      p.tiles = p.tiles.filter(t => !mine.includes(t));
-      p.melds.push({ type: 'kong', tiles: mine, from: null, claimed: null, concealed: true });
-      this.mark('kong', seat, null);
+      // Anyone who would win on this tile may rob the kong (搶槓) before it is made.
+      const robbers = [0, 1, 2, 3].filter(s => s !== seat && this.robScore(s, tile) !== null);
+      if (robbers.length) {
+        this.claim = { tile, from: seat, deciding: new Set(robbers), picks: new Map(), rob: true };
+        this.step = 'claim';
+        this.mark('kong', seat, tile);
+        return;
+      }
+      return this.addToPung(seat, tile);
     }
+    p.tiles = p.tiles.filter(t => !mine.includes(t));
+    p.melds.push({ type: 'kong', tiles: mine, from: null, claimed: null, concealed: true });
+    // A concealed kong (暗槓) is laid down for all to see; it just cannot be robbed.
+    this.mark('kong', seat, mine[0]!);
     this.drawFrom(seat, 'kong');
+  }
+
+  /** The fourth tile goes onto the pung, and the kong draws its replacement. */
+  private addToPung(seat: number, tile: number) {
+    const p = this.players[seat]!;
+    const pung = p.melds.find(m => m.type === 'pung' && kindOf(m.tiles[0]!) === kindOf(tile))!;
+    pung.type = 'kong';
+    pung.tiles.push(tile);
+    if (this.last?.kind !== 'kong' || this.last.tile !== tile) this.mark('kong', seat, tile);
+    this.turn = seat;
+    this.step = 'act';
+    this.drawFrom(seat, 'kong');
+  }
+
+  /** What robbing a kong of this tile (搶槓) would score this player, or null when it would not win. */
+  robScore(seat: number, tile: number): Score | null {
+    const p = this.players[seat]!;
+    if (this.isOut(seat) || p.drawn !== null) return null;
+    const read = bestHand({
+      hand: [...p.tiles, tile].map(kindOf),
+      melds: p.melds.map(m => ({ type: m.type, kind: kindOf(m.tiles[0]!) })),
+      wild: this.wild, seatWind: this.seatWind(seat), roundWind: this.roundWind,
+    });
+    if (!read) return null;
+    const mults: MultKey[] = this.inDuel(seat) ? ['duel'] : [];
+    return { ...read, mults, total: multiply(read.base, mults) };
+  }
+
+  /** 搶槓: win on the tile being added to a pung. The player making the kong pays what everyone would have. */
+  private rob(seat: number) {
+    const c = this.claim;
+    if (this.step !== 'claim' || !c || !c.rob || !c.deciding.has(seat)) throw new RoomError('That is not allowed now');
+    const score = this.robScore(seat, c.tile);
+    if (!score) throw new RoomError('That is not allowed now');
+    const p = this.players[seat]!;
+    const deltas = Array<number>(SEATS).fill(0);
+    const owed = score.total * this.payers(seat).length;
+    deltas[c.from]! -= owed;
+    deltas[seat]! += owed;
+    this.claim = null;
+    this.mark('win', seat, c.tile, { from: c.from });
+    this.step = 'done';
+    this.result = { winner: seat, hand: [...p.tiles, c.tile], melds: p.melds, winTile: c.tile, score, deltas, robbedFrom: c.from };
   }
 
   /* Winning. */
@@ -383,7 +451,7 @@ export class MahjongHand {
     const winTile = p.drawn!;
     this.mark('win', seat, winTile);
     this.step = 'done';
-    this.result = { winner: seat, hand: [...p.tiles, winTile], melds: p.melds, winTile, score, deltas };
+    this.result = { winner: seat, hand: [...p.tiles, winTile], melds: p.melds, winTile, score, deltas, robbedFrom: null };
   }
 
   /* Playing for someone who is away, or sitting out a duel. */

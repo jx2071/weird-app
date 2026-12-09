@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router';
-import type { MahjongSettings, MahjongView } from '@xiangqi/shared';
+import { CLAIM_SECONDS, type MahjongSettings, type MahjongView } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
@@ -22,13 +22,13 @@ const WIND = ['東', '南', '西', '北'];
 /** The tile that stands for each seat before play: its wind. */
 const windTile = (seat: number) => (27 + seat) * 4;
 
-/** The host picks one round or four; everyone else reads it. */
+/** The host picks one round or four and the time to claim; everyone else reads them. */
 function Settings({ view }: { view: MahjongView }) {
   const t = useText();
   const s = view.settings;
   const set = (change: Partial<MahjongSettings>) => socket.emit('mj:settings', { ...s, ...change });
   if (!view.youAreHost) {
-    return <dl><dt>{t.mj.length}</dt><dd>{t.mj.rounds[s.rounds]}</dd><dt>{t.visibility}</dt><dd>{s.listed ? t.publicRoom : t.privateRoom}</dd></dl>;
+    return <dl><dt>{t.mj.length}</dt><dd>{t.mj.rounds[s.rounds]}</dd><dt>{t.mj.claimTime}</dt><dd>{t.mj.claimSeconds(s.claimSeconds)}</dd><dt>{t.visibility}</dt><dd>{s.listed ? t.publicRoom : t.privateRoom}</dd></dl>;
   }
   return (
     <div className="rules">
@@ -37,6 +37,12 @@ function Settings({ view }: { view: MahjongView }) {
         <GlassSelect className="pick w-56! max-w-full" tempo="quick" label={t.mj.length} value={String(s.rounds)}
           onValueChange={v => v && set({ rounds: Number(v) === 4 ? 4 : 1 })}
           options={([1, 4] as const).map(n => ({ value: String(n), label: t.mj.rounds[n] }))} />
+      </div>
+      <div className="setting pick-row">
+        <span>{t.mj.claimTime}</span>
+        <GlassSelect className="pick w-56! max-w-full" tempo="quick" label={t.mj.claimTime} value={String(s.claimSeconds)}
+          onValueChange={v => v && set({ claimSeconds: Number(v) })}
+          options={CLAIM_SECONDS.map(n => ({ value: String(n), label: t.mj.claimSeconds(n) }))} />
       </div>
       <div className="setting"><Switch label={t.listedRule} description={t.listedNote} labelSide="left" color={JADE}
         checked={s.listed} onChange={listed => set({ listed })} /></div>

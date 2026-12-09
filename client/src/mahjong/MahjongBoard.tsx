@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { SEATS, WALL, kindOf, type MahjongAction, type MahjongView, type MjHand, type MjMeldView, type MjPlayer } from '@xiangqi/shared';
+import { KONG_ONLY_LEFT, SEATS, WALL, kindOf, type MahjongAction, type MahjongView, type MjHand, type MjMeldView, type MjPlayer } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
@@ -66,7 +66,7 @@ function Board({ view, me }: { view: MahjongView; me: number }) {
           <div className="wildshow"><Tile tile={hand.wildTile} wild size={34} label={`${t.mj.wild} ${kindName(kindOf(hand.wildTile))}`} /><span>{t.mj.wild}</span></div>
         )}
         {hand.dice && <Dice dice={hand.dice} />}
-        {hand.dice && <span className="left">{t.mj.wallLeft(hand.live)}</span>}
+        {hand.dice && <span className="left">{t.mj.wallLeft(hand.live)}{hand.live <= KONG_ONLY_LEFT && hand.step !== 'done' && <em>{t.mj.kongOnly}</em>}</span>}
       </div>
     </div>
   );
@@ -94,6 +94,7 @@ function Dice({ dice }: { dice: [number, number] }) {
  * Laid-down sets. A claimed set carries a chip with the wind of the player it came from, so everyone can count
  * claims off one player: chips turn gold once two sets came from the same one, since a third starts a duel.
  */
+/** Sets laid down, all face up; a concealed kong (暗槓) is named as one. */
 function Melds({ melds, wild, size, players }: { melds: MjMeldView[]; wild: number; size: 'meld' | 'small'; players?: MjPlayer[] }) {
   const t = useText();
   if (!melds.length) return null;
@@ -103,8 +104,10 @@ function Melds({ melds, wild, size, players }: { melds: MjMeldView[]; wild: numb
     <div className={`mjmelds ${size}`}>
       {melds.map((m, i) => {
         const src = m.from === null || !players ? null : players[m.from]!;
+        const first = m.tiles[0] ?? null;
+        const named = m.concealed && first !== null ? t.mj.concealedKong(kindName(kindOf(first))) : undefined;
         return (
-          <div key={i} className="meld" data-meld={i}>
+          <div key={i} className="meld" data-meld={i} title={named}>
             <div className="meldtiles">
               {m.tiles.map((tile, j) => (
                 <Tile key={j} tile={tile} wild={tile !== null && kindOf(tile) === wild} lying={tile !== null && tile === m.claimed} className="t" />
@@ -223,7 +226,9 @@ function Result({ view }: { view: MahjongView }) {
           <ul className="fanlines">
             {r.score.lines.map((l, i) => <li key={i}><span>{t.mj.fan[l.key]}{l.kind !== undefined && ` ${kindName(l.kind)}`}</span><b>{t.mj.fanN(l.fan)}</b></li>)}
             {r.score.mults.map(m => <li key={m} className="mult"><span>{t.mj.mult[m]}</span><b>×{m === 'duel' ? 5 : 2}</b></li>)}
-            <li className="total"><span>{t.mj.eachPays(r.score.total)}</span></li>
+            {r.robbedFrom !== null
+              ? <li className="total"><span>{t.mj.robPays(play.players[r.robbedFrom]!.name, r.deltas[r.winner!]!)}</span></li>
+              : <li className="total"><span>{t.mj.eachPays(r.score.total)}</span></li>}
           </ul>
         </>
       )}
@@ -262,7 +267,8 @@ function Actions({ view, selected }: { view: MahjongView; selected: number | nul
       {o?.claim && hand.claim && (
         <div className="ask claim" key={hand.claim.tile}>
           <Tile tile={hand.claim.tile} wild={false} className="t claimtile" />
-          <p>{t.mj.claimAsk(kindName(kindOf(hand.claim.tile)))}</p>
+          <p>{hand.claim.rob ? t.mj.robAsk(name(hand.claim.from), kindName(kindOf(hand.claim.tile))) : t.mj.claimAsk(kindName(kindOf(hand.claim.tile)))}</p>
+          {o.claim.rob && <GlassButton material="tinted" className="bg-[#e2b84f] text-[#2a1d00]" onClick={() => send({ type: 'rob' })}>{t.mj.robFan(o.claim.rob.total)}</GlassButton>}
           {o.claim.pung && <GlassButton material="tinted" className={mainGlass} onClick={() => send({ type: 'claim', claim: 'pung' })}>{t.mj.pung}</GlassButton>}
           {o.claim.kong && <GlassButton material="tinted" className={mainGlass} onClick={() => send({ type: 'claim', claim: 'kong' })}>{t.mj.kong}</GlassButton>}
           {o.claim.chows.map(pair => (
@@ -271,7 +277,7 @@ function Actions({ view, selected }: { view: MahjongView; selected: number | nul
             </GlassButton>
           ))}
           <GlassButton material="tinted" className={quietGlass} onClick={() => send({ type: 'pass' })}>{t.mj.pass}</GlassButton>
-          <i className="claimclock" />
+          {view.settings.claimSeconds > 0 && <i className="claimclock" style={{ animationDuration: `${view.settings.claimSeconds}s` }} />}
         </div>
       )}
       <div className="buttons">

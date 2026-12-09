@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WALL_STACKS, bestHand, multiply, planWall, wallOwner, type HandInput } from './mahjong.ts';
+import { WALL_STACKS, bestHand, multiply, planWall, setsCanWin, wallOwner, type HandInput } from './mahjong.ts';
 
 /** Kinds from short names: '1m' 萬, '1p' 筒, '1s' 條, and E S W N C F P for 東南西北中發白. */
 const K = (s: string) => s.trim().split(/\s+/).map(t => {
@@ -122,5 +122,18 @@ describe('winning hands', () => {
   it('multiplies: a duel won on a kong replacement is ×10', () => {
     expect(multiply(4, ['duel', 'gangkai'])).toBe(40);
     expect(multiply(3, ['diaoche', 'haidi'])).toBe(12);
+  });
+});
+
+describe('sets that can still win', () => {
+  const set = (type: 'chow' | 'pung' | 'kong', name: string) => ({ type, kind: K(name)[0]! });
+  it('keeps a hand with a chow to one suit and honours', () => {
+    expect(setsCanWin([set('chow', '1s'), set('pung', '5s'), set('pung', 'C')])).toBe(true);
+    expect(setsCanWin([set('chow', '1s'), set('pung', '5p')])).toBe(false);
+    expect(setsCanWin([set('chow', '1s'), set('chow', '3m')])).toBe(false);
+  });
+  it('lets pungs of any suits stand, for 碰碰胡, but not a chow beside them', () => {
+    expect(setsCanWin([set('pung', '1s'), set('kong', '5p'), set('pung', '9m')])).toBe(true);
+    expect(setsCanWin([set('pung', '1s'), set('pung', '5p'), set('chow', '1s')])).toBe(false);
   });
 });
