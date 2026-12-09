@@ -3,6 +3,7 @@ import { other, type GameId, type Move } from '@xiangqi/shared';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { BoardView } from '../board/BoardView.tsx';
 import { ChessBoardView } from '../board/chess/ChessBoardView.tsx';
+import { GomokuBoard } from '../board/gomoku/GomokuBoard.tsx';
 import { BoardAlerts } from '../components/BoardAlerts.tsx';
 import { GamePanel } from '../components/GamePanel.tsx';
 import { PlayerCard } from '../components/PlayerCard.tsx';
@@ -19,7 +20,7 @@ import { socket } from '../lib/socket.ts';
 import { Chat } from '../components/Chat.tsx';
 import { JADE } from '../ui/glass.ts';
 
-/** A room of either game. `game` is the one in the address; a code for the other game moves there. */
+/** A room of any two-player board game. `game` is the one in the address; a code for the other game moves there. */
 export function RoomPage({ game, code }: { game: GameId; code: string }) {
   const t = useText();
   const { room, fatal, toasts, online } = useRoom(code);
@@ -53,8 +54,8 @@ export function RoomPage({ game, code }: { game: GameId; code: string }) {
           <main className={`game ${room.game}`}>
             <PlayerCard room={room} side={other(bottom)} place="rival" />
             <div className="stage">
-              {room.game === 'chess'
-                ? <ChessBoardView room={room} onMove={move} />
+              {room.game === 'chess' ? <ChessBoardView room={room} onMove={move} />
+                : room.game === 'gomoku' ? <GomokuBoard room={room} onMove={move} />
                 : <BoardView room={room} hints={hints === 'on'} onMove={move} />}
               <BoardAlerts room={room} />
             </div>

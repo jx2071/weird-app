@@ -295,7 +295,15 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 /* Hole cards sit beside the avatar, on the side towards the middle, so they never cover the board. */
 .pseat .hole { position: absolute; top: 6px; left: calc(50% + 28px); display: flex; gap: 2px; z-index: 1; }
 .pseat.east .hole { left: auto; right: calc(50% + 28px); }
-.pseat .avatar em { position: absolute; bottom: -4px; left: -8px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #f7f2e6; color: var(--ink); font-size: 10px; font-weight: 700; font-style: normal; box-shadow: 0 0 0 2px var(--card); }
+/* Each seat's position in the hand, on a tag beside the avatar, on the side away from its cards: the dealer a cream
+   disc with a gold rim, the blinds light, the rest dark. */
+.pseat .avatar .pos { position: absolute; bottom: 0; right: calc(100% + 6px); z-index: 2; min-width: 26px; height: 22px; padding: 0 7px; display: grid; place-items: center;
+  border-radius: 11px; font-size: 11px; font-weight: 700; font-style: normal; line-height: 1; letter-spacing: .02em; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px rgb(0 0 0 / .45); }
+.pseat.east .avatar .pos { right: auto; left: calc(100% + 6px); }
+.pseat .avatar .pos-d { min-width: 28px; height: 28px; bottom: -3px; padding: 0 8px; border-radius: 14px; background: #f7f2e6; color: var(--ink); font-size: 14px; font-weight: 800;
+  box-shadow: 0 0 0 2px #e2b84f, 0 2px 10px rgb(0 0 0 / .55); }
+.pseat .avatar .pos-blind { background: #d9dde6; color: var(--ink); }
+.pseat .avatar .pos-other { background: #2c323f; color: var(--text); box-shadow: 0 0 0 1px var(--line-strong), 0 1px 4px rgb(0 0 0 / .45); }
 .pseat .turn-ring { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); rotate: -90deg; pointer-events: none; }
 .pseat .turn-ring circle { fill: none; stroke: var(--turn); stroke-width: 3; stroke-dasharray: 100; stroke-linecap: round; animation: drain linear forwards; }
 @keyframes drain { to { stroke-dashoffset: 100; } }
@@ -332,15 +340,23 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .felt .bet::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--seal); box-shadow: inset 0 0 0 2px rgb(247 242 230 / .7); }
 /* Your turn and your own controls, under the felt. */
 /* One area for the moves even without your cards beside them; an area named but not laid out adds a stray column. */
+/* Under the felt: the switch for showing the cards large below it, then the board and your cards, apart. */
+.belowswitch { display: flex; justify-content: flex-end; }
+.cardsbelow { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; gap: 16px 32px; }
+.cardsbelow section { display: grid; justify-items: center; align-content: start; gap: 8px; }
+.cardsbelow h3 { font-size: 13px; font-weight: 500; color: var(--text-2); }
+.cardsbelow .cards { display: flex; align-items: center; gap: 6px; }
+.cardsbelow .cards small { font-size: 12px; color: var(--text-3); margin-right: 4px; }
+.cardsbelow .yourhand { font-size: 14px; color: var(--text-2); }
+.cardsbelow .folded .cards { filter: grayscale(1) brightness(.6); opacity: .6; }
+/* Once you fold, your own cards stay by your seat, greyed out. */
+.pseat.mine.folded .hole { filter: grayscale(1) brightness(.7); }
+.slot.lg { width: 72px; height: 100px; border-radius: 8px; }
 .actionbar { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'actions'; }
 .actionbar .actions { display: grid; gap: 12px; align-content: start; }
 .actionbar .actions:empty { display: none; }
 /* Your own two cards, large, beside what you can do with them. */
-.actionbar.with-cards { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'actions mine'; column-gap: 24px; align-items: start; }
 .actionbar .actions { grid-area: actions; }
-.mycards { grid-area: mine; display: grid; justify-items: center; gap: 8px; }
-.mycards .cards { display: flex; gap: 8px; }
-.mycards .yourhand { font-size: 14px; color: var(--text-2); }
 .pcard.lg { width: 72px; height: 100px; font-size: 30px; border-radius: 8px; gap: 4px; }
 .pcard.lg svg { width: 30px; height: 30px; }
 .actionbar .yourhand { font-size: 14px; color: var(--text-2); }
@@ -385,7 +401,7 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 
 /* Game */
 .game { padding: 24px 32px; display: grid; justify-content: center; align-content: center; gap: 16px 40px; grid-template-columns: min(720px, 60vw, calc((100dvh - 128px) / 1.1 + 22px)) minmax(280px, 344px); grid-template-rows: auto 1fr auto; grid-template-areas: 'stage rival' 'stage panel' 'stage me'; }
-.game.chess { grid-template-columns: min(720px, 60vw, calc(100dvh - 128px)) minmax(280px, 344px); }
+.game.chess, .game.gomoku { grid-template-columns: min(720px, 60vw, calc(100dvh - 128px)) minmax(280px, 344px); }
 .stage { grid-area: stage; position: relative; align-self: start; }
 .board { position: relative; isolation: isolate; aspect-ratio: 10 / 11; user-select: none; touch-action: manipulation; }
 .board.chess { aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
@@ -493,7 +509,7 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
   .show { min-height: calc(100dvh - 52px); align-content: start; padding: 32px 20px calc(42dvh + 24px); gap: 16px; }
   .show h2 { font-size: 44px; }
   .more { position: static; }
-  .game.chess { grid-template-columns: min(100%, clamp(280px, calc(100dvh - 356px), 600px)); }
+  .game.chess, .game.gomoku { grid-template-columns: min(100%, clamp(280px, calc(100dvh - 356px), 600px)); }
   .pitch h1 { font-size: 40px; letter-spacing: -.02em; }
   .lobby .pitch h1 { font-size: 32px; }
   .pitch p { font-size: 16px; line-height: 24px; }
@@ -522,8 +538,15 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
   .pseat:not(.mine) .hole { top: 14px; left: auto; right: calc(50% + 10px); scale: .7; transform-origin: right top; }
   .felt.live .pseat.empty button > :last-child { display: none; }
   .pseat.meast:not(.mine) .hole { left: calc(50% + 10px); right: auto; transform-origin: left top; }
-  .actionbar.with-cards { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'mine' 'actions'; }
+  /* Your own cards stay full size, but on a seat down the side of the table they go to the rail side too. */
+  .pseat.mine.mside .hole { left: auto; right: calc(50% + 22px); }
+  .pseat.mine.mside.meast .hole { left: calc(50% + 22px); right: auto; }
+  /* The position tag hangs under the middle of the avatar, so it never reaches across to the cards or the board. */
+  .pseat .avatar .pos, .pseat.east .avatar .pos { left: 50%; right: auto; bottom: -11px; translate: -50% 0; height: 20px; min-width: 24px; padding: 0 6px; font-size: 10px; }
+  .pseat .avatar .pos-d { height: 24px; min-width: 24px; bottom: -13px; font-size: 12px; }
+  .pseat:has(.pos) > b { margin-top: 10px; }
   .pcard.lg { width: 60px; height: 84px; font-size: 26px; }
+  .slot.lg { width: 60px; height: 84px; }
   .baize .winline { white-space: normal; text-wrap: balance; max-width: 210px; border-radius: 12px; font-size: 12px; }
   .pcard.lg svg { width: 26px; height: 26px; }
   .felt .bet { left: var(--mx); top: var(--my); }
@@ -943,3 +966,17 @@ button.tc:disabled { opacity: .35; cursor: default; }
 .chatlog li.mine b { color: #8fb8f5; }
 .chatlog li.mine p { border-radius: 14px 4px 14px 14px; background: color-mix(in srgb, var(--turn) 28%, var(--raised)); }
 .chatempty { margin: 0; color: var(--text-2); }
+
+/* 五子棋 has no coordinate labels, so its board and the result over it leave no gutter. */
+.framed.bare { padding: 0; }
+.stage:has(.framed.bare) .result { inset: 0; }
+/* 五子棋: a wooden board; a stone drops in, the winning five gets a line drawn through it. */
+.board.gomoku { aspect-ratio: 1; border-radius: 6px; overflow: hidden; }
+.board.gomoku svg { display: block; width: 100%; height: 100%; outline: none; }
+.board.gomoku svg:focus-visible { box-shadow: 0 0 0 3px var(--turn) inset; }
+.board.gomoku.live svg { cursor: pointer; }
+.board.gomoku .stone.drop { animation: stonedrop .22s var(--ease) both; transform-box: fill-box; transform-origin: center; }
+@keyframes stonedrop { from { opacity: 0; scale: 1.25; } }
+.board.gomoku .fiveline { stroke-dasharray: 1000; animation: fivedraw .6s var(--ease) .15s both; }
+@keyframes fivedraw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .board.gomoku .stone.drop, .board.gomoku .fiveline { animation: none; } }

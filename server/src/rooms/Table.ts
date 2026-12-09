@@ -441,7 +441,8 @@ export class Table {
         folded: p?.folded ?? false,
         allIn: p?.allIn ?? false,
         bet: p?.bet ?? 0,
-        cards: !p || p.folded ? null : m.id === id || shown ? p.cards : [null, null],
+        // You keep seeing your own cards after folding; everyone else's folded cards are gone.
+        cards: !p ? null : m.id === id ? p.cards : p.folded ? null : shown ? p.cards : [null, null],
         last: p?.last ?? null,
         won: h?.result?.awards.get(m.seat!) ?? null,
         sittingOut: !p && (isAway(m) || stack === 0),

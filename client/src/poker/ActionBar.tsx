@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { MAX_RUNS, evaluate, type PokerAction, type TableView, type YourMove } from '@xiangqi/shared';
+import { MAX_RUNS, type PokerAction, type TableView, type YourMove } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
-import { PlayingCard } from './PlayingCard.tsx';
 import { mainGlass, quietGlass } from '../ui/glass.ts';
 
 /**
@@ -76,6 +75,7 @@ function PostBlind({ table }: { table: TableView }) {
   );
 }
 
+/** Your moves. Your cards, shown large, live under the table with the board, behind the eye toggle. */
 export function ActionBar({ table }: { table: TableView }) {
   const t = useText();
   const hand = table.hand;
@@ -84,11 +84,7 @@ export function ActionBar({ table }: { table: TableView }) {
   useEffect(() => { setTo(null); }, [hand?.number, hand?.street]);
   const seat = table.yourSeat === null ? null : table.seats[table.yourSeat];
   if (!seat) return null;
-  const board = hand?.boards[0] ?? [];
-  const cards = seat.cards?.filter((c): c is string => c !== null) ?? [];
-  const live = hand && !hand.result;
   const chooser = hand?.runChooser != null ? table.seats[hand.runChooser] : null;
-  const showCards = cards.length === 2 && !seat.folded;
   // Off your turn the moves stay in place, greyed, as they would be if nobody had bet yet.
   const bb = table.settings.bigBlind;
   const move: YourMove = table.you ?? {
@@ -97,13 +93,7 @@ export function ActionBar({ table }: { table: TableView }) {
   };
   const steps = [...new Set([table.settings.stack / 40, table.settings.stack / 10].map(n => Math.max(1, Math.round(n))))];
   return (
-    <div className={showCards ? 'actionbar with-cards' : 'actionbar'}>
-      {showCards && (
-        <aside className="mycards" aria-label={t.yourCards}>
-          <div className="cards">{cards.map((c, i) => <PlayingCard key={`${hand?.number}-${i}`} card={c} size="lg" />)}</div>
-          {live && <p className="yourhand">{t.handName[evaluate([...cards, ...board]).category]}</p>}
-        </aside>
-      )}
+    <div className="actionbar">
       <div className="actions">
       {/* Once the table is playing, the moves stay on screen between turns and between hands. */}
       {table.phase === 'playing' && <>

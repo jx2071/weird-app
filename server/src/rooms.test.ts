@@ -259,3 +259,36 @@ describe('Chess room', () => {
     expect(room.viewFor('a').result).toEqual({ winner: null, reason: 'repetition' });
   });
 });
+
+describe('A 五子棋 room', () => {
+  const pt = (r: number, c: number) => r * 15 + c;
+  let room: Room;
+  const place = (id: string, point: number) => room.move(id, { from: point, to: point });
+  beforeEach(() => {
+    room = new Room('271828', { onChange: () => {}, onEmpty: () => {}, onRemoved: () => {} }, 'gomoku');
+    room.join('a', 'Momo', 's1');
+    room.join('b', 'Lily', 's2');
+    room.start('a');
+  });
+
+  it('plays to five in a row, Black in the red seat first', () => {
+    const v = room.viewFor('a');
+    expect(v.game).toBe('gomoku');
+    expect(v.board).toHaveLength(225);
+    expect(() => place('b', pt(7, 7))).toThrow('not your turn');
+    expect(() => room.move('a', { from: pt(7, 7), to: pt(7, 8) })).toThrow('not allowed');
+    for (let i = 0; i < 4; i++) { place('a', pt(7, 3 + i)); place('b', pt(8, 3 + i)); }
+    expect(() => place('a', pt(8, 3))).toThrow('not allowed');
+    place('a', pt(7, 7));
+    expect(room.viewFor('b').result).toEqual({ winner: 'red', reason: 'five' });
+    expect(room.viewFor('b').lastMove).toEqual({ from: pt(7, 7), to: pt(7, 7) });
+  });
+
+  it('takes a stone back with undo', () => {
+    place('a', pt(7, 7));
+    room.requestUndo('a');
+    room.respondUndo('b', true);
+    expect(room.viewFor('a').board.every(s => s === null)).toBe(true);
+    expect(room.viewFor('a').turn).toBe('red');
+  });
+});

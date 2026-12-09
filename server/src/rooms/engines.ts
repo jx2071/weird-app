@@ -1,5 +1,5 @@
 import {
-  applyMove, chessApply, chessInCheck, chessIsLegal, chessOutcome, chessStart, hasLegalMove, isInCheck, legalMoves, other, startingBoard,
+  applyMove, chessApply, gomokuOutcome, gomokuPlay, gomokuStart, type GomokuPosition, chessInCheck, chessIsLegal, chessOutcome, chessStart, hasLegalMove, isInCheck, legalMoves, other, startingBoard,
   type Board, type ChessPosition, type EndReason, type GameId, type Move, type RoomView, type Side,
 } from '@xiangqi/shared';
 
@@ -47,5 +47,16 @@ const chess: Engine<ChessPosition> = {
   view: pos => ({ game: 'chess', board: pos.board, castling: pos.castling, ep: pos.ep }),
 };
 
+// 五子棋: a move places a stone on its `to` point, and `from` names the same point.
+const gomoku: Engine<GomokuPosition> = {
+  squares: 225,
+  start: gomokuStart,
+  turn: pos => pos.turn,
+  play: (pos, { from, to, promote }) => (promote !== undefined || from !== to ? null : gomokuPlay(pos, to)),
+  inCheck: () => false,
+  outcome: gomokuOutcome,
+  view: pos => ({ game: 'gomoku', board: pos.board }),
+};
+
 // Each room only ever passes an engine its own positions.
-export const ENGINES: Record<GameId, Engine<unknown>> = { xiangqi: xiangqi as Engine<unknown>, chess: chess as Engine<unknown> };
+export const ENGINES: Record<GameId, Engine<unknown>> = { xiangqi: xiangqi as Engine<unknown>, chess: chess as Engine<unknown>, gomoku: gomoku as Engine<unknown> };

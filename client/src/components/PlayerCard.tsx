@@ -11,6 +11,8 @@ const VALUE = { queen: 0, rook: 1, bishop: 2, knight: 3, pawn: 4, king: 5 };
 
 /** Pictures of the pieces `side` has taken, biggest first in chess. */
 function capturedBy(room: RoomView, side: Side): { id: string; src: string }[] {
+  // Nothing is taken in 五子棋.
+  if (room.game === 'gomoku') return [];
   if (room.game === 'chess') {
     return CHESS.filter(p => p.side === other(side) && !room.board.some(b => b?.id === p.id))
       .sort((a, b) => VALUE[a.type] - VALUE[b.type]).map(p => ({ id: p.id, src: chessArt(p.side, p.type) }));

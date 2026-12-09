@@ -39,7 +39,7 @@ export interface TableSeat extends TablePerson {
   allIn: boolean;
   /** Chips put in during this betting round, in front of the seat. */
   bet: number;
-  /** Your own cards, or anyone's at a showdown. Null entries are cards face down. Null when not in the hand. */
+  /** Your own cards (folded or not), or anyone's at a showdown. Null entries are cards face down. Null when not in the hand, or folded and not yours. */
   cards: (Card | null)[] | null;
   last: SeatAction | null;
   /** Chips won in the hand just finished. */
@@ -143,4 +143,34 @@ export interface TableView {
   lastHand: LastHand | null;
   /** At a casual table between hands: the next hand's blind seats, and which have put their blind in. */
   blinds: { small: number; big: number; ready: number[] } | null;
+}
+
+/** A seat's place in the hand, from the button round the table. */
+export type Position = 'D' | 'SB' | 'BB' | 'UTG' | 'UTG+1' | 'MP' | 'LJ' | 'HJ' | 'CO';
+/** The seats between the big blind and the button, named by how many there are (up to nine players). */
+const MIDDLE: Record<number, Position[]> = {
+  0: [], 1: ['UTG'], 2: ['UTG', 'CO'], 3: ['UTG', 'HJ', 'CO'], 4: ['UTG', 'MP', 'HJ', 'CO'],
+  5: ['UTG', 'UTG+1', 'MP', 'HJ', 'CO'], 6: ['UTG', 'UTG+1', 'MP', 'LJ', 'HJ', 'CO'],
+};
+
+/**
+ * Every dealt-in seat's positions, by seat number. Play goes up the seat numbers from the button.
+ * Heads-up the button is also the small blind, so that seat gets both.
+ */
+export function seatPositions(dealt: readonly number[], button: number): Map<number, Position[]> {
+  const order = [...dealt].sort((a, b) => a - b);
+  const b = order.indexOf(button);
+  const out = new Map<number, Position[]>();
+  if (b < 0 || order.length < 2) return out;
+  const from = (k: number) => order[(b + k) % order.length]!;
+  if (order.length === 2) {
+    out.set(from(0), ['D', 'SB']);
+    out.set(from(1), ['BB']);
+    return out;
+  }
+  out.set(from(0), ['D']);
+  out.set(from(1), ['SB']);
+  out.set(from(2), ['BB']);
+  (MIDDLE[order.length - 3] ?? []).forEach((p, k) => out.set(from(3 + k), [p]));
+  return out;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { TableSeat, TableView } from '@xiangqi/shared';
+import { seatPositions, type Position, type TableSeat, type TableView } from '@xiangqi/shared';
 import { BRAND } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
@@ -93,7 +93,15 @@ function SeatNote({ seat }: { seat: TableSeat }) {
 }
 
 /** Where seat `i` of `n` puts its bet, on the wide table and on the upright one. Bets sit part of the way in. */
-const betPoints = (i: number, n: number): [Point, Point] => [towards(railPoint(WIDE, i / n), 0.42), towards(railPoint(TALL, i / n), 0.5)];
+/** On the upright phone table the board takes the middle band, so a bet that would land on it moves just above or below. */
+function clearOfBoard([x, y]: Point, seat: Point): Point {
+  if (y < 36 || y > 64 || x < 10 || x > 90) return [x, y];
+  return [x, seat[1] < 50 || (seat[1] === 50 && seat[0] < 50) ? 35 : 65];
+}
+const betPoints = (i: number, n: number): [Point, Point] => {
+  const tall = railPoint(TALL, i / n);
+  return [towards(railPoint(WIDE, i / n), 0.42), clearOfBoard(towards(tall, 0.5), tall)];
+};
 
 /** A bet on its way into the pot: where it starts (percent of the felt) and how far it goes, in the layout on screen. */
 interface Sweep { seat: number; amount: number; from: Point; by: Point }
@@ -218,6 +226,8 @@ export function Felt({ table }: { table: TableView }) {
   const actorName = actor === null ? '' : t.seatName(actor + 1, table.seats[actor]?.name ?? '');
   const actingLine = actor === null ? '' : actor === table.yourSeat ? t.yourAction : hand?.runChooser != null ? t.choosingRuns(actorName) : t.toActLine(actorName);
   const blinds = table.blinds;
+  // Everyone dealt into the hand gets their position, from the button round the table.
+  const positions = hand ? seatPositions(table.seats.flatMap((s, i) => (s?.inHand ? [i] : [])), hand.button) : new Map<number, Position[]>();
   const waitingOn = blinds && [blinds.small, blinds.big].filter(s => !blinds.ready.includes(s)).map(s => table.seats[s]?.name).join(t.and);
   // Hole cards go out one at a time, starting left of the button, twice round.
   const dealtTo = hand ? table.seats.map((s, i) => (s?.inHand ? i : -1)).filter(i => i >= 0) : [];
@@ -268,17 +278,18 @@ export function Felt({ table }: { table: TableView }) {
       <ol>
         {table.seats.map((seat, i) => {
           const wide = railPoint(WIDE, i / n), tall = railPoint(TALL, i / n);
+          const pos = positions.get(i) ?? [];
           const mine = i === table.yourSeat;
           const acting = hand?.toAct === i || hand?.runChooser === i;
-          const classes = ['pseat', !seat && 'empty', mine && 'mine', acting && 'acting', acting && hand?.msLeft == null && 'untimed', seat?.folded && 'folded', seat?.won && 'winner', crowned.includes(i) && 'crowned', seat?.sittingOut && 'out', wide[0] > 52 && 'east', tall[0] > 52 && 'meast'].filter(Boolean).join(' ');
+          const classes = ['pseat', !seat && 'empty', mine && 'mine', acting && 'acting', acting && hand?.msLeft == null && 'untimed', seat?.folded && 'folded', seat?.won && 'winner', crowned.includes(i) && 'crowned', seat?.sittingOut && 'out', wide[0] > 52 && 'east', tall[0] > 52 && 'meast', (tall[0] < 20 || tall[0] > 80) && 'mside'].filter(Boolean).join(' ');
           return (
-            <li key={i} style={place(wide, tall)} className={classes} aria-label={t.seatN(i + 1)}>
+            <li key={i} style={place(wide, tall)} className={classes} aria-label={[t.seatN(i + 1), ...pos.map(p => t.positionName[p])].join(', ')}>
               {seat ? <>
                 {seat.cards && hand && <span className="hole">{seat.cards.map((c, k) => <FlipCard key={`${hand.number}-${k}`} card={c} size="sm" deal={holeDeal(i, k)} />)}</span>}
                 <span className="avatar" aria-hidden="true">
                   {acting && hand?.msLeft != null && <TurnRing key={`${hand.number}-${hand.street}-${hand.toAct}-${hand.runChooser}-${inPlay}`} ms={hand.msLeft} />}
                   {[...seat.name][0]}<i>{i + 1}</i>
-                  {hand?.button === i && <em title={t.dealer}>D</em>}
+                  {pos.length > 0 && <em className={`pos pos-${pos[0] === 'D' ? 'd' : pos[0] === 'SB' || pos[0] === 'BB' ? 'blind' : 'other'}`} title={pos.map(p => t.positionName[p]).join(' · ')}>{pos.join(' · ')}</em>}
                   {crowned.includes(i) && <Crown />}
                 </span>
                 <b>{seat.name}{mine && t.you}</b>

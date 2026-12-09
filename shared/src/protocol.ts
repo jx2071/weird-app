@@ -2,13 +2,14 @@ import type { Message } from './messages.ts';
 import type { ChatMessage } from './chat.ts';
 import type { ChessBoard, PromoteTo } from './chess.ts';
 import type { Board, Side } from './types.ts';
+import type { GomokuBoard } from './gomoku.ts';
 import type { PokerAction, TableSettings, TableView } from './poker.ts';
 import type { GemsAction, GemsSettings, GemsView } from './gems.ts';
 import type { MahjongAction, MahjongSettings, MahjongView } from './mahjong.ts';
 
-export type GameId = 'xiangqi' | 'chess';
-export const GAMES: readonly GameId[] = ['xiangqi', 'chess'];
-/** A move in either game. Squares are numbered by each game's board; `promote` is chess only. */
+export type GameId = 'xiangqi' | 'chess' | 'gomoku';
+export const GAMES: readonly GameId[] = ['xiangqi', 'chess', 'gomoku'];
+/** A move. Squares are numbered by each game's board; `promote` is chess only. In 五子棋 `from` and `to` are the point the stone goes on. */
 export interface Move { from: number; to: number; promote?: PromoteTo }
 
 /** `listed` puts the room on the public list of open rooms; off, it is private and only its code lets people in. */
@@ -20,8 +21,8 @@ export const DEFAULT_NAME = 'Momo';
 export const MAX_NAME = 20;
 
 export type Phase = 'waiting' | 'playing' | 'finished';
-/** In Chinese chess a stalemate loses; in chess it draws, as do the last three. */
-export type EndReason = 'checkmate' | 'stalemate' | 'resign' | 'timeout' | 'left' | 'material' | 'fifty' | 'repetition';
+/** In Chinese chess a stalemate loses; in chess it draws, as do material, fifty and repetition. 五子棋 ends with five in a row, or a full board (a draw). */
+export type EndReason = 'checkmate' | 'stalemate' | 'resign' | 'timeout' | 'left' | 'material' | 'fifty' | 'repetition' | 'five' | 'full';
 /** Someone in the room. `key` is a public number; secret player IDs are never shared. */
 export interface PersonView { key: number; name: string; side: Side | null; connected: boolean; isHost: boolean }
 
@@ -52,7 +53,9 @@ export interface RoomBase {
 export interface XiangqiView extends RoomBase { game: 'xiangqi'; board: Board }
 /** In chess the 'red' seat plays White. */
 export interface ChessView extends RoomBase { game: 'chess'; board: ChessBoard; castling: string; ep: number | null }
-export type RoomView = XiangqiView | ChessView;
+/** In 五子棋 the 'red' seat plays Black and moves first. */
+export interface GomokuView extends RoomBase { game: 'gomoku'; board: GomokuBoard }
+export type RoomView = XiangqiView | ChessView | GomokuView;
 
 /** Every kind of place on the site: the two-player board rooms, and the poker and gems tables. */
 export type PlaceKind = GameId | 'holdem' | 'gems' | 'mahjong';

@@ -4,7 +4,7 @@ import type { GameId } from '@xiangqi/shared';
 export type SiteGame = GameId | 'holdem' | 'gems' | 'mahjong';
 
 /** Each game's lobby. Its rooms live under it. */
-export const GAME_PATH: Record<SiteGame, string> = { xiangqi: '/game/chinesechess', chess: '/game/chess', holdem: '/game/holdem', gems: '/game/gems', mahjong: '/game/mahjong' };
+export const GAME_PATH: Record<SiteGame, string> = { xiangqi: '/game/chinesechess', chess: '/game/chess', gomoku: '/game/gomoku', holdem: '/game/holdem', gems: '/game/gems', mahjong: '/game/mahjong' };
 /** The status page: every public room open now. */
 export const ROOMS_PATH = '/rooms';
 export const roomPath = (game: SiteGame, code: string) => `${GAME_PATH[game]}/room/${code}`;

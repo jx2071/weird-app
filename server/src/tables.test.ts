@@ -83,6 +83,19 @@ describe('Table play', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
+  it('lets you keep seeing your own cards after you fold, and nobody else', () => {
+    table.join('b', 'Bo', 's2');
+    table.join('c', 'Cy', 's3');
+    table.start('a');
+    const folder = actor()!;
+    const seat = view(folder).yourSeat!;
+    table.act(folder, { type: 'fold' });
+    expect(view(folder).seats[seat]?.folded).toBe(true);
+    expect(view(folder).seats[seat]?.cards).toHaveLength(2);
+    expect(view(folder).seats[seat]?.cards?.every(c => typeof c === 'string')).toBe(true);
+    for (const other of ['a', 'b', 'c'].filter(id => id !== folder)) expect(view(other).seats[seat]?.cards).toBeNull();
+  });
+
   it('starts with two of six seats taken, posts the blinds by itself, and deals the next hand after a pause', () => {
     expect(() => table.start('a')).toThrow('Two seated players with chips are needed');
     table.join('b', 'Bo', 's2');

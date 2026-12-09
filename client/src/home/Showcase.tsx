@@ -11,15 +11,16 @@ import type { AuroraPalette } from './aurora.ts';
  * The games on the home page, in scroll order. Each gets a section on the left and a 3D piece on the right.
  * A new game adds an entry here and a builder in pieces.ts.
  */
-export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem', 'gems', 'mahjong'];
+export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem', 'gems', 'mahjong', 'gomoku'];
 
-/** The light behind each game's piece: jade into crimson, ice into violet, emerald into gold, ruby into violet, jade into red. */
+/** The light behind each game's piece: jade into crimson, ice into violet, emerald into gold, ruby into violet, jade into red, amber into teal. */
 const AURORA: Record<SiteGame, AuroraPalette> = {
   xiangqi: { low: '#38d6a0', high: '#c8324a' },
   chess: { low: '#79d4ff', high: '#7a5cff' },
   holdem: { low: '#2fe08a', high: '#f2c14e' },
   gems: { low: '#ff3d6e', high: '#8a4dff' },
   mahjong: { low: '#2fbf8a', high: '#d23a3a' },
+  gomoku: { low: '#e0a64a', high: '#2b9a8f' },
 };
 
 /**
@@ -36,11 +37,11 @@ export function Showcase() {
     let cancelled = false;
     // three.js and GSAP load after the text is on screen, and only on this page.
     void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), import('./stage.ts'), import('./pieces.ts')])
-      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece, mahjongPiece }]) => {
+      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece, mahjongPiece, gomokuPiece }]) => {
         if (cancelled || !root.current || !stageHost.current) return;
         gsap.registerPlugin(ScrollTrigger);
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, holdem: pokerPiece, gems: rubyPiece, mahjong: mahjongPiece } satisfies Record<SiteGame, unknown>;
+        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, gomoku: gomokuPiece, holdem: pokerPiece, gems: rubyPiece, mahjong: mahjongPiece } satisfies Record<SiteGame, unknown>;
         const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still, SHOWCASE.map(g => AURORA[g]));
         const sections = [...root.current.querySelectorAll<HTMLElement>('.show')];
 

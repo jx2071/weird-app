@@ -335,3 +335,21 @@ export const mahjongPiece: PieceBuilder = () => {
   holder.scale.setScalar(1.15);
   return holder;
 };
+
+/** 五子棋: a black and a white stone, lens-shaped like real ones, one a little in front of the other. */
+export const gomokuPiece: PieceBuilder = () => {
+  const group = new THREE.Group();
+  const stone = (color: number, roughness: number, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.72, 64, 32),
+      new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat: 0.9, clearcoatRoughness: 0.18 }));
+    mesh.scale.set(1, 1, 0.42);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  };
+  stone(0x141414, 0.32, -0.42, 0.3, -0.15);
+  stone(0xf1eee6, 0.4, 0.42, -0.32, 0.2);
+  const holder = new THREE.Group();
+  holder.add(group);
+  holder.scale.setScalar(1.05);
+  return holder;
+};

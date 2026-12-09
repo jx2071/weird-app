@@ -3,10 +3,13 @@ import { BIG_BLINDS, SEAT_COUNTS, STACKS, type TableSettings, type TableView } f
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
+import { Eye, EyeOff } from 'lucide-react';
 import { TopBar } from '../components/TopBar.tsx';
 import { ActionBar } from '../poker/ActionBar.tsx';
 import { TableDialogs } from '../poker/TableDialogs.tsx';
 import { Felt } from '../poker/Felt.tsx';
+import { CardsBelow } from '../poker/CardsBelow.tsx';
 import { usePref } from '../hooks/usePref.ts';
 import { useTable } from '../hooks/useTable.ts';
 import { useTableSounds } from '../hooks/useTableSounds.ts';
@@ -66,6 +69,7 @@ export function TablePage({ code }: { code: string }) {
   const { table, fatal, toasts, online } = useTable(code);
   // The same sound setting as the board games, kept in this browser.
   const [sound, setSound] = usePref('xiangqi.sound', ['on', 'off'] as const, 'on');
+  const [below, setBelow] = usePref('xiangqi.cardsBelow', ['on', 'off'] as const, 'on');
   useTableSounds(table, sound === 'on');
   useWakeLock(table?.phase === 'playing');
   const navigate = useNavigate();
@@ -98,6 +102,16 @@ export function TablePage({ code }: { code: string }) {
             </div>
           </div>
           <Felt table={table} />
+          {table.hand && (
+            <div className="belowswitch">
+              <GlassTabs aria-label={t.cardsBelow} size="md" value={below} onValueChange={setBelow}
+                options={[
+                  { value: 'on', label: '', icon: <Eye aria-hidden="true" />, 'aria-label': t.cardsBelowShow },
+                  { value: 'off', label: '', icon: <EyeOff aria-hidden="true" />, 'aria-label': t.cardsBelowHide },
+                ]} />
+            </div>
+          )}
+          {below === 'on' && <CardsBelow table={table} />}
           <ActionBar table={table} />
           {mySeat && (
             <div className="mine-tools">
