@@ -590,18 +590,30 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .pair.stones img { width: 104px; }
 .pair.stones img + img { margin-left: -8px; transform: translateY(12px); }
 .gemswait { width: min(1120px, 100%); }
-.gemswait:is(.playing, .finished) { width: min(1240px, 100%); grid-template-columns: minmax(0, 1fr); }
+.gemswait:is(.playing, .finished) { width: min(1600px, 100%); grid-template-columns: minmax(0, 1fr); }
 /* Two across: four seats make a square, two a single row. */
 .gseats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .gseats .seat svg { margin-bottom: 12px; }
 .gseats .seat.empty svg { opacity: .3; }
 
 .gems-play { display: grid; gap: 16px; }
+/* Wide screens: the players keep a column of their own, with whose turn it is and your move under them, and the
+   table takes the rest. The bank stands as a column beside the cards, so the cards grow as large as the screen's
+   height and width allow (up to 150px wide) and the whole table still fits on one screen. */
 @media (min-width: 1100px) {
-  .gems-play { grid-template-columns: minmax(0, auto) minmax(280px, 1fr); grid-template-areas: "table players" "status players" "action players"; align-items: start; }
+  .gems-play { --side: 300px; --card: clamp(64px, min((100dvh - 390px) / 4.2, (min(100vw, 1600px) - var(--side) - 380px) / 5), 150px);
+    grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto auto 1fr; grid-template-areas: "table players" "table status" "table action"; align-items: start; }
   .gems-play > .gtable { grid-area: table; } .gems-play > .gstatus { grid-area: status; } .gems-play > .gaction { grid-area: action; }
   .gems-play > .gplayers { grid-area: players; grid-template-columns: minmax(0, 1fr); }
+  .gems-play .gtable { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 32px; }
+  .gems-play .tier-row { grid-template-columns: repeat(5, var(--card)); gap: 14px; }
+  /* The board sizes its cards from its own width, so it is given that width outright. */
+  .gems-play .gboard { justify-items: center; width: calc(5 * var(--card) + 4 * 14px); }
+  .gems-play .patrons-row { zoom: 1.2; }
+  .gems-play .bank { grid-template-columns: minmax(0, 1fr); width: auto; gap: 6px; }
+  .gems-play .pile { flex-direction: row; gap: 10px; padding: 4px 12px 4px 6px; }
 }
+@media (min-width: 1300px) { .gems-play { --side: 380px; } }
 .gtable { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; padding: 20px; border-radius: 16px;
   background: radial-gradient(120% 90% at 50% 0%, #1b2230, #121621); border: 1px solid var(--line); }
 .gboard { display: grid; gap: 12px; container-type: inline-size; }
