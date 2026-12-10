@@ -48,7 +48,8 @@ label input { width: 100%; }
 @media (min-width: 1100px) {
   .gamegrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .gamecell { grid-column: span 2; }
-  .gamecell:nth-child(n + 4), .gamecell:last-child:nth-child(odd) { grid-column: span 3; }
+  /* Rows of three; a row left with two (five games) splits its width in half. Six make two full rows. */
+  .gamecell:nth-last-child(2):nth-child(3n + 1), .gamecell:last-child:nth-child(3n + 2) { grid-column: span 3; }
 }
 .gamecell { display: grid; grid-template-rows: auto auto 1fr auto; justify-items: start; gap: 12px; padding: 24px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); animation: rise .45s var(--ease) both; }
 .gamecell:nth-child(2) { animation-delay: .05s; } .gamecell:nth-child(3) { animation-delay: .1s; } .gamecell:nth-child(4) { animation-delay: .15s; } .gamecell:nth-child(5) { animation-delay: .2s; }
@@ -595,6 +596,7 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .gseats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .gseats .seat svg { margin-bottom: 12px; }
 .gseats .seat.empty svg { opacity: .3; }
+.seat-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .gems-play { display: grid; gap: 16px; }
 /* Wide screens: the players keep a column of their own, with whose turn it is and your move under them, and the
@@ -628,13 +630,16 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .tier-row { display: grid; grid-template-columns: repeat(5, minmax(0, 104px)); gap: 10px; }
 .tier-row > button, .tier-row > .slot { all: unset; display: block; min-width: 0; border-radius: 10px; cursor: pointer; transition: transform .15s var(--ease), box-shadow .15s var(--ease); }
 .tier-row > button:disabled { cursor: default; }
-.tier-row > button:not(:disabled):hover { transform: translateY(-2px); }
 .tier-row > button:focus-visible { outline: 2px solid var(--turn); outline-offset: 2px; }
+.tier-row > button:not(:disabled):active { transform: scale(0.97); transition-duration: .16s; transition-delay: 0s; }
 .tier-row > .picked, .extras .picked { box-shadow: 0 0 0 2px var(--turn), 0 8px 24px rgb(0 0 0 / .4); transform: translateY(-3px); }
 /* With a mouse, resting on a card lifts it up large enough to read. The short delay keeps passing sweeps from popping cards. */
 @media (hover: hover) and (pointer: fine) {
+  .tier-row > button:not(:disabled):hover { transform: translateY(-2px); }
+  .tier-row > button:not(:disabled):hover:active { transform: scale(0.97); transition-delay: 0s; }
   .tier-row > button.slot, .patrons-row > *, .extras .mini { position: relative; transition: transform .16s var(--ease), box-shadow .16s var(--ease); }
   .tier-row > button.slot:hover { transform: scale(1.75); z-index: 20; transition-delay: .18s; }
+  .tier-row > button.slot:not(:disabled):hover:active { transform: scale(1.7); transition-delay: 0s; }
   .patrons-row > *:hover { transform: scale(1.9); z-index: 20; transition-delay: .18s; }
   .extras .mini:has(.gcard:not(.back)):hover, .extras .patron-mini:hover { transform: scale(2.6); transform-origin: 50% 100%; z-index: 20; transition-delay: .18s; }
   .tier-row > button.slot:hover .gcard, .patrons-row > *:hover .patron, .extras .mini:hover .gcard { box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 14px 36px rgb(0 0 0 / .55); }
@@ -685,9 +690,10 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
   border: 2px dashed color-mix(in srgb, var(--ge) 60%, white); box-shadow: 0 0 0 1.5px var(--ge), 0 2px 4px rgb(0 0 0 / .4); }
 /* The gems lie in one row under the cards, each pile as tall as a full one so the counts share a line. */
 .bank { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; width: min(640px, 100%); justify-self: center; }
-.pile { all: unset; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-radius: 14px; cursor: pointer; transition: background-color .15s var(--ease); }
+.pile { all: unset; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-radius: 14px; cursor: pointer; transition: background-color .15s var(--ease), transform .16s var(--ease); }
 .pile:disabled { cursor: default; }
 .pile:not(:disabled):hover { background: rgb(255 255 255 / .06); }
+.pile:not(:disabled):active { transform: scale(0.97); }
 .pile:focus-visible { outline: 2px solid var(--turn); }
 .pile.picked { background: rgb(92 156 240 / .16); box-shadow: 0 0 0 1.5px var(--turn) inset; }
 .pile .stack { position: relative; width: 44px; height: calc(44px + 6 * 3px); }
@@ -702,6 +708,8 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 
 .gstatus { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 32px; font-size: 16px; font-weight: 500; color: var(--text-2); text-align: center; }
 .gstatus.mine { color: var(--text); }
+.gstatus-text { display: inline-block; animation: statusin 220ms var(--ease) both; }
+@keyframes statusin { from { opacity: 0; transform: translateY(4px); } }
 .gstatus .final { font-size: 13px; padding: 2px 10px; border-radius: 10px; color: #e2b84f; border: 1px solid rgb(226 184 79 / .45); }
 .gaction { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; min-height: 74px; box-sizing: border-box; padding: 12px 16px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); }
 .gaction .ghint { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-2); }
@@ -709,14 +717,28 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .paychip { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .gplayers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
-.gplayer { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); transition: box-shadow .2s var(--ease); }
+.glog, .glog ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.glog { gap: 14px; max-height: min(60dvh, 480px); overflow-y: auto; overscroll-behavior: contain; font-size: 14px; color: var(--text-2); }
+.glog h4 { margin: 0 0 2px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.glog ol li { line-height: 22px; }
+.glog ol li b { color: var(--text); font-weight: 500; }
+.logchips { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: -3px; }
+.logmore { margin-left: 4px; }
+.gplayer { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); transition: box-shadow .2s var(--ease), background-color .2s var(--ease); }
 .gplayer.mine { order: 9; }
 .gplayer.acting { box-shadow: 0 0 0 2px var(--turn); background: color-mix(in srgb, var(--turn) 8%, var(--raised)); }
 .gplayer.winner { box-shadow: 0 0 0 2px #e2b84f; }
+.gplayer.crowned { animation: crown 700ms var(--ease) 600ms both; }
+@keyframes crown { 40% { transform: translateY(-6px) scale(1.02); } }
 .gplayer .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .gplayer .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gplayer .away { font-size: 12px; color: var(--text-3); }
-.gplayer .score { margin-left: auto; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gplayer .score { position: relative; margin-left: auto; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gplayer .gain { position: absolute; right: 0; bottom: 100%; font-style: normal; font-size: 14px; font-weight: 600; color: #e2b84f; pointer-events: none; animation: gainrise 900ms var(--ease) 450ms both; }
+@keyframes gainrise { from { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; } to { opacity: 0; transform: translateY(-12px); } }
+/* Reduced motion keeps the news, without the movement. */
+@media (prefers-reduced-motion: reduce) { .gplayer .gain { animation-name: gainfade; animation-duration: 900ms !important; } }
+@keyframes gainfade { 0%, 100% { opacity: 0; } 20%, 60% { opacity: 1; } }
 .bonuses { display: flex; gap: 6px; }
 .bonus { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 6px 0 4px; border-radius: 6px; border: 1.5px solid; color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 1px rgb(0 0 0 / .5); }
 .bonus:first-child { color: #1d212b; text-shadow: none; }

@@ -26,7 +26,7 @@ export const MAX_RUNS = 3;
 export const DEFAULT_TABLE: TableSettings = { seats: 8, stack: 200, bigBlind: 2, rebuy: true, multiRun: true, straddle: true, casual: false, listed: true };
 
 /** Someone at the table. `key` is a public number; secret player IDs are never shared. */
-export interface TablePerson { key: number; name: string; connected: boolean; isHost: boolean }
+export interface TablePerson { key: number; name: string; connected: boolean; isHost: boolean; /** A computer player, and how well it plays. */ bot?: 'easy' | 'normal' | 'hard' }
 /** What a player did last in this betting round, shown by their seat. */
 export type SeatAction = 'sb' | 'bb' | 'straddle' | 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'allIn';
 

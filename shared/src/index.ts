@@ -7,6 +7,7 @@ export * from './chess.ts';
 export * from './poker.ts';
 export * from './cards.ts';
 export * from './gems.ts';
+export * from './gemsBot.ts';
 export * from './gemsDeck.ts';
 export * from './mahjong.ts';
 export * from './chat.ts';

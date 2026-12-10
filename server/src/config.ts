@@ -28,6 +28,8 @@ export const config = {
   runChoiceMs: 10_000,
   /** How long the table waits on a player to act who has gone offline. */
   offlineActMs: 3_000,
+  /** How long a computer player seems to think before it moves, so people can follow its turns. */
+  botThinkMs: 1_200,
   betweenHandsMs: 5_000,
   /**
    * The admin account, and its password stored only as `salt.hash` (scrypt, 32 bytes, base64url).

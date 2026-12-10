@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import {
-  DEFAULT_GEMS,
-  type GemsAction, type GemsPlay, type GemsSettings, type GemsView, type Message, type TablePerson,
+  DEFAULT_GEMS, gemsBotAction,
+  type BotLevel, type GemsAction, type GemsPlay, type GemsSettings, type GemsView, type Message, type TablePerson,
   type RoomSummary,
 } from '@xiangqi/shared';
 import { config } from '../config.ts';
@@ -10,7 +10,12 @@ import { isAway, stopPresence, trackPresence } from './presence.ts';
 import { GemsGame } from '../gems/GemsGame.ts';
 import { RoomError } from './Room.ts';
 
-interface Member { id: string; key: number; name: string; seat: number | null; socketId: string | null; holdTimer: NodeJS.Timeout | null }
+interface Member { id: string; key: number; name: string; seat: number | null; socketId: string | null; holdTimer: NodeJS.Timeout | null; bot: BotLevel | null }
+
+/** Names for computer players, given in turn. */
+const BOT_NAMES = ['Jade', 'Amber', 'Opal', 'Topaz', 'Pearl', 'Garnet'];
+/** A computer player is never away; a person is away once offline for a while. */
+const away = (m: Member) => !m.bot && isAway(m);
 
 export interface GemsHooks {
   onChange: (table: GemsTable) => void;
@@ -59,7 +64,7 @@ export class GemsTable {
       const back = this.game?.players.find(p => p.id === id);
       const seat = this.playing ? back?.seat ?? null : this.freeSeat();
       if (seat === null && this.watchers.length >= config.maxSpectators) throw new RoomError('Room is full');
-      member = { id, key: this.names.get(id)?.key ?? this.nextKey++, name, seat, socketId, holdTimer: null };
+      member = { id, key: this.names.get(id)?.key ?? this.nextKey++, name, seat, socketId, holdTimer: null, bot: null };
       this.members.push(member);
       if (this.members.length === 1) this.hostId = id;
     }
@@ -92,6 +97,30 @@ export class GemsTable {
     this.changed();
   }
 
+  /** The host seats a computer player in an empty seat, before a game. It starts at Normal. */
+  addBot(id: string, seat: number, level: BotLevel = 'normal') {
+    if (id !== this.hostId) throw new RoomError('Only the host can add a computer player');
+    if (this.playing) throw new RoomError('The seats are fixed once the game starts');
+    if (!Number.isInteger(seat) || seat < 0 || seat >= this.settings.seats) throw new RoomError('There is no such seat');
+    if (this.seated.some(m => m.seat === seat)) throw new RoomError('That seat is taken');
+    const used = new Set(this.members.map(m => m.name));
+    const name = BOT_NAMES.find(n => !used.has(n)) ?? `Bot ${this.nextKey}`;
+    const bot: Member = { id: `bot-${this.code}-${this.nextKey}`, key: this.nextKey++, name, seat, socketId: null, holdTimer: null, bot: level };
+    this.members.push(bot);
+    this.remember(bot);
+    this.changed();
+  }
+
+  /** The host sets how well a computer player plays, between games. */
+  setBotLevel(id: string, key: number, level: BotLevel) {
+    if (id !== this.hostId) throw new RoomError('Only the host can add a computer player');
+    if (this.playing) throw new RoomError('Rules are locked during a game');
+    const bot = this.members.find(m => m.key === key && m.bot);
+    if (!bot) throw new RoomError('That person is not here');
+    bot.bot = level;
+    this.changed();
+  }
+
   setSettings(id: string, next: GemsSettings) {
     if (id !== this.hostId) throw new RoomError('Only the host can change the table');
     if (this.playing) throw new RoomError('Rules are locked during a game');
@@ -107,10 +136,10 @@ export class GemsTable {
   start(id: string) {
     if (id !== this.hostId) throw new RoomError('Only the host can start');
     if (this.playing) throw new RoomError('The game has already started');
-    const players = this.seated.filter(m => !isAway(m));
+    const players = this.seated.filter(m => !away(m));
     if (players.length < 2) throw new RoomError('Two connected players are needed to start');
     // Anyone seated but away sits this game out.
-    for (const m of this.seated) if (isAway(m)) m.seat = null;
+    for (const m of this.seated) if (away(m)) m.seat = null;
     this.game = new GemsGame(players.map(m => ({ id: m.id, seat: m.seat! })), this.settings.target, randomInt, randomInt(players.length));
     this.names.clear();
     for (const m of players) this.remember(m);
@@ -136,8 +165,21 @@ export class GemsTable {
     const game = this.game;
     if (!game || game.over) return;
     const actor = this.members.find(m => m.id === game.toAct.id);
-    if (actor && !isAway(actor)) return;
+    if (actor?.bot) { this.clock = setTimeout(() => this.botTurn(actor), config.botThinkMs); return; }
+    if (actor && !away(actor)) return;
     this.clock = setTimeout(() => { game.skip(); this.afterPlay(); }, config.offlineActMs);
+  }
+
+  /** A computer player's move, from the game as its seat sees it. Should it ever choose something the rules refuse, it passes. */
+  private botTurn(bot: Member) {
+    const game = this.game;
+    if (!game || game.over || game.toAct.id !== bot.id) return;
+    try {
+      game.act(bot.seat!, gemsBotAction(this.playView(bot.id)!, bot.seat!, this.settings.target, bot.bot!));
+    } catch {
+      game.skip();
+    }
+    this.afterPlay();
   }
 
   /** The host removes anyone before a game starts, and during one only someone who has been away (it counts as them leaving). */
@@ -145,7 +187,7 @@ export class GemsTable {
     if (id !== this.hostId) throw new RoomError('Only the host can remove someone');
     const target = this.members.find(m => m.key === key);
     if (!target || target.id === id) throw new RoomError('That person is not here');
-    if (this.playing && !isAway(target)) throw new RoomError('During a game, only someone who has been away can be removed');
+    if (this.playing && !away(target)) throw new RoomError('During a game, only someone who has been away can be removed');
     const socketId = target.socketId;
     this.leave(target.id);
     if (socketId) this.hooks.onRemoved(socketId, 'The host removed you from the room');
@@ -175,6 +217,7 @@ export class GemsTable {
   }
 
   private updateHold(member: Member) {
+    if (member.bot) return;
     trackPresence(member, () => { this.startClock(); this.changed(); });
     if (member.holdTimer) clearTimeout(member.holdTimer);
     member.holdTimer = member.socketId ? null
@@ -189,12 +232,14 @@ export class GemsTable {
     stopPresence(member);
     this.members = this.members.filter(m => m !== member);
     if (id === this.hostId) {
-      const next = this.members.find(m => !isAway(m)) ?? this.members[0];
+      const next = this.members.find(m => !m.bot && !away(m)) ?? this.members.find(m => !m.bot);
       this.hostId = next?.id ?? '';
       if (next) this.updateHold(next);
     }
-    if (this.members.length === 0) {
+    // Computer players never keep a table open on their own.
+    if (!this.members.some(m => !m.bot)) {
       if (this.clock) clearTimeout(this.clock);
+      this.members = [];
       this.hooks.onEmpty(this);
       return;
     }
@@ -209,7 +254,7 @@ export class GemsTable {
   }
 
   private person(m: Member): TablePerson {
-    return { key: m.key, name: m.name, connected: !isAway(m), isHost: m.id === this.hostId };
+    return { key: m.key, name: m.name, connected: !away(m), isHost: m.id === this.hostId, ...(m.bot ? { bot: m.bot } : {}) };
   }
 
   private playView(viewer: string): GemsPlay | null {
@@ -223,11 +268,11 @@ export class GemsTable {
       players: g.players.map(p => {
         const m = this.members.find(x => x.id === p.id);
         const known = this.names.get(p.id);
-        const shown = p.id === viewer || g.over;
         return {
           key: m?.key ?? known?.key ?? 0,
           name: m?.name ?? known?.name ?? '',
-          connected: !!m && !isAway(m),
+          connected: !!m && !away(m),
+          ...(m?.bot ? { bot: m.bot } : {}),
           isHost: p.id === this.hostId,
           seat: p.seat,
           points: g.points(p),
@@ -235,8 +280,7 @@ export class GemsTable {
           bonuses: { ...p.bonuses },
           cards: p.cards.length,
           bought: [...p.cards].reverse(),
-          // A card taken face up from the board was seen by everyone, so it stays visible; one drawn blind is hidden.
-          reserved: p.reserved.map(c => (shown || !p.blind.includes(c.id) ? c : null)),
+          reserved: [...p.reserved],
           patrons: [...p.patrons],
         };
       }),
@@ -245,9 +289,8 @@ export class GemsTable {
       step: g.step,
       patronChoices: g.patronChoices.map(x => x.id),
       finalRound: g.finalRound,
-      // A card reserved from the top of a deck stays hidden from everyone else.
-      last: g.last && (g.last.from === 'deck' && g.players.find(p => p.seat === g.last!.seat)?.id !== viewer && !g.over
-        ? { ...g.last, card: null } : g.last),
+      last: g.last,
+      log: [...g.log],
       result: g.result,
     };
   }

@@ -11,7 +11,7 @@ import { GemsTableManager } from '../rooms/GemsTableManager.ts';
 import type { MahjongTable } from '../rooms/MahjongTable.ts';
 import { MahjongTableManager } from '../rooms/MahjongTableManager.ts';
 import { GuessLimit } from './GuessLimit.ts';
-import { cleanCode, cleanGame, cleanIdentity, cleanMove, cleanName, cleanPlace, cleanRules, cleanSeat, cleanTableSettings, cleanAction, cleanCount, cleanGemsSettings, cleanGemsAction, cleanMahjongSettings, cleanMahjongAction, cleanKey, cleanChat } from './validate.ts';
+import { cleanBotLevel, cleanCode, cleanGame, cleanIdentity, cleanMove, cleanName, cleanPlace, cleanRules, cleanSeat, cleanTableSettings, cleanAction, cleanCount, cleanGemsSettings, cleanGemsAction, cleanMahjongSettings, cleanMahjongAction, cleanKey, cleanChat } from './validate.ts';
 import type { ChatPlace } from '../rooms/chat.ts';
 
 type IO = Server<ClientEvents, ServerEvents>;
@@ -210,6 +210,8 @@ function handle(socket: Socket<ClientEvents, ServerEvents>, rooms: RoomManager, 
   socket.on('gems:settings', v => atGems((t, id) => t.setSettings(id, cleanGemsSettings(v))));
   socket.on('gems:rename', name => atGems((t, id) => t.rename(id, cleanName(name))));
   socket.on('gems:start', () => atGems((t, id) => t.start(id)));
+  socket.on('gems:addBot', seat => atGems((t, id) => t.addBot(id, cleanSeat(seat))));
+  socket.on('gems:botLevel', (key, level) => atGems((t, id) => t.setBotLevel(id, cleanKey(key), cleanBotLevel(level))));
   socket.on('gems:act', action => atGems((t, id) => t.act(id, cleanGemsAction(action))));
   socket.on('mj:create', (who, reply) => mahjongDown(() => {
     const { settings } = (typeof who === 'object' && who) || {};

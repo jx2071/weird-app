@@ -26,6 +26,7 @@ export const MESSAGES = {
   'Take a seat before turning off spectators': '請先入座再關閉觀戰',
   'Time per turn must be 10 to 600 seconds': '每步時間須為 10 至 600 秒',
   'Only the host can start': '只有房主可以開始',
+  'Only the host can add a computer player': '只有房主可以加入電腦玩家',
   'The game has already started': '對局已經開始',
   'Two connected players are needed': '需要兩位在線玩家',
   'It is not your turn': '還沒輪到你',

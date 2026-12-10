@@ -1,10 +1,13 @@
+import { useState } from 'react';
+import { ScrollText } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
-import { GEM_SEATS, GEMS, TARGETS, type GemsSettings, type GemsView } from '@xiangqi/shared';
+import { BOT_LEVELS, GEM_SEATS, GEMS, TARGETS, type GemsSettings, type GemsView, type TablePerson } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { TopBar } from '../components/TopBar.tsx';
-import { GemsBoard } from '../gems/GemsBoard.tsx';
+import { GameLog, GemsBoard } from '../gems/GemsBoard.tsx';
 import { GemIcon } from '../gems/GemIcon.tsx';
 import { useGems } from '../hooks/useGems.ts';
 import { useGemsSounds } from '../hooks/useGemsSounds.ts';
@@ -17,6 +20,12 @@ import { socket } from '../lib/socket.ts';
 import { RemoveButton } from '../components/RemoveButton.tsx';
 import { Chat } from '../components/Chat.tsx';
 import { JADE, mainGlass, quietGlass } from '../ui/glass.ts';
+
+/** What a seat says under its name: a computer player's level, or whether a person hosts or has gone. */
+function seatNote(p: TablePerson, t: ReturnType<typeof useText>) {
+  if (p.bot) return t.gems.botTag(t.gems.botLevel[p.bot]);
+  return [p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma);
+}
 
 /** The host picks the number of players and the points to win; everyone else reads them. */
 function Settings({ view }: { view: GemsView }) {
@@ -53,8 +62,17 @@ function SeatList({ view }: { view: GemsView }) {
         <div key={i} className={p ? 'seat' : 'seat empty'}>
           <GemIcon gem={GEMS[i % GEMS.length]!} size={44} />
           <b>{p ? p.name + (p.key === view.yourKey ? t.you : '') : t.emptySeat}</b>
-          <span>{p ? [p.isHost && t.host, !p.connected && t.disconnected].filter(Boolean).join(t.comma) || t.seatN(i + 1) : t.seatN(i + 1)}</span>
-          {!p && <GlassButton material="tinted" size="sm" className={quietGlass} onClick={() => socket.emit('gems:sit', i)}>{t.sitHere}</GlassButton>}
+          <span>{p ? seatNote(p, t) || t.seatN(i + 1) : t.seatN(i + 1)}</span>
+          {!p && (
+            <div className="seat-tools">
+              <GlassButton material="tinted" size="sm" className={quietGlass} onClick={() => socket.emit('gems:sit', i)}>{t.sitHere}</GlassButton>
+              {view.youAreHost && <GlassButton material="tinted" size="sm" className={quietGlass} onClick={() => socket.emit('gems:addBot', i)}>{t.gems.addBot}</GlassButton>}
+            </div>
+          )}
+          {p?.bot && view.youAreHost && (
+            <GlassTabs aria-label={t.gems.botLevelLabel(p.name)} size="sm" value={p.bot} onValueChange={level => socket.emit('gems:botLevel', p.key, level)}
+              options={BOT_LEVELS.map(l => ({ value: l, label: t.gems.botLevel[l] }))} />
+          )}
           {p && <RemoveButton person={p} host={view.youAreHost} event="gems:remove" anytime={p.key !== view.yourKey} />}
         </div>
       ))}
@@ -69,6 +87,7 @@ export function GemsPage({ code }: { code: string }) {
   useGemsSounds(view, sound === 'on');
   useWakeLock(view?.phase === 'playing');
   const navigate = useNavigate();
+  const [logOpen, setLogOpen] = useState(false);
   const lobby = GAME_PATH.gems;
   const leave = (to = lobby) => { socket.emit('gems:leave'); navigate(to); };
 
@@ -93,11 +112,14 @@ export function GemsPage({ code }: { code: string }) {
             <h2>{view.play ? t.gems.name : t.seatsTitle}</h2>
             <div className="headtools">
               {view.play && <span>{t.gems.pointsN(view.settings.target)}</span>}
+              {view.play && <GlassButton material="tinted" size="sm" className={quietGlass} aria-pressed={logOpen}
+                onClick={() => setLogOpen(!logOpen)}><ScrollText size={14} strokeWidth={1.75} />{t.gems.log}</GlassButton>}
               <GlassButton material="tinted" size="sm" className={quietGlass} aria-pressed={sound === 'on'}
                 onClick={() => setSound(sound === 'on' ? 'off' : 'on')}>{sound === 'on' ? t.soundOn : t.soundOff}</GlassButton>
             </div>
           </div>
           {view.play ? <GemsBoard view={view} /> : <SeatList view={view} />}
+          {view.play && logOpen && <GameLog play={view.play} onClose={() => setLogOpen(false)} />}
           {view.phase === 'playing' && view.yourSeat === null && <p className="waithost">{t.watching}</p>}
           {view.watchers.length > 0 && (
             <div className="audience"><h3>{t.watchTitle}</h3>

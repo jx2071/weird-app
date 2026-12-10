@@ -79,7 +79,7 @@ export type GemsAction =
   /** Only when nothing else is possible. */
   | { type: 'pass' };
 
-/** A seated player during a game. Reserved cards are null for everyone but their owner. */
+/** A seated player during a game. */
 export interface GemsPlayer extends TablePerson {
   seat: number;
   points: number;
@@ -88,7 +88,8 @@ export interface GemsPlayer extends TablePerson {
   cards: number;
   /** The cards bought, most recent first. Everyone sees them. */
   bought: GemCard[];
-  reserved: (GemCard | null)[];
+  /** Reserved cards, which everyone sees. */
+  reserved: GemCard[];
   patrons: Patron[];
 }
 
@@ -101,7 +102,9 @@ export interface GemsLast {
   tokens: Tokens;
   /** Tokens given back for the limit. */
   returned: Tokens;
+  /** The card bought or reserved. */
   card: GemCard | null;
+  tier: Tier | null;
   /** Where the card was: on the table, at the top of a deck, or in the player's reserve. */
   from: 'table' | 'deck' | 'reserve' | null;
   patron: Patron | null;
@@ -126,6 +129,8 @@ export interface GemsPlay {
   /** Someone has reached the target: these are the last turns. */
   finalRound: boolean;
   last: GemsLast | null;
+  /** Every turn of the game so far, oldest first. */
+  log: GemsLast[];
   result: { winners: number[] } | null;
 }
 

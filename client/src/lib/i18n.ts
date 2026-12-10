@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { MESSAGES, MAX_SECONDS, MIN_SECONDS, type ChessType, type EndReason, type GameId, type Message, type PieceType, type Side, type SeatAction, type HandCategory, type Token, type FanKey, type MultKey, type Position } from '@xiangqi/shared';
+import { MESSAGES, MAX_SECONDS, MIN_SECONDS, type ChessType, type EndReason, type GameId, type Message, type PieceType, type Side, type SeatAction, type HandCategory, type Token, type FanKey, type MultKey, type Position, type BotLevel } from '@xiangqi/shared';
 
 export type Lang = 'en' | 'zh';
 /** Who lost, from the reader's point of view. Spectators see the side. */
@@ -112,6 +112,12 @@ const en = {
     points: (n: number) => `${n} pts`, cards: 'Cards', reserved: 'Reserved', tokens: 'Tokens',
     wins: (names: string) => `${names} wins`, youWin: 'You win', playAgain: 'Play again', waitAgain: 'Waiting for the host to start another game',
     pass: 'Pass', stuck: 'Nothing is possible this turn', yourReserved: 'Your reserved cards',
+    log: 'Log', turnN: (n: number) => `Turn ${n}`, logEmpty: 'No turns yet', logTook: 'took', logPassed: 'passed', logGaveBack: 'gave back',
+    logReturned: (what: string) => `gave back ${what}`, logPatron: (n: number) => `· a patron visited, +${n}`,
+    logBought: (gem: string, tier: number, pts: number) => `bought a tier ${tier} ${gem.toLowerCase()}${pts ? ` (${pts} ${pts === 1 ? 'pt' : 'pts'})` : ''}`, logFor: ' for', logFree: ' with bonuses only',
+    logReserved: (gem: string, tier: number, pts: number, deck: boolean) => `reserved a tier ${tier} ${gem.toLowerCase()}${pts ? ` (${pts} ${pts === 1 ? 'pt' : 'pts'})` : ''}${deck ? ' from the deck' : ''}`,
+    addBot: 'Bot', botLevelLabel: (name: string) => `How well ${name} plays`, botLevel: { easy: 'Easy', normal: 'Normal', hard: 'Hard' } as Record<BotLevel, string>,
+    botTag: (level: string) => `Bot, ${level.toLowerCase()}`,
     took: (name: string) => `${name} took gems`, bought: (name: string) => `${name} bought a card`, reservedLine: (name: string) => `${name} reserved a card`,
     passed: (name: string) => `${name} passed`, visited: (name: string) => `A patron visits ${name}`, visitedYou: 'A patron visits you',
     cardLabel: (gem: string, points: number, cost: string) => `${gem} card${points ? `, ${points} points` : ''}, costs ${cost}`,
@@ -240,6 +246,12 @@ const zh: Text = {
     points: n => `${n} 分`, cards: '卡片', reserved: '保留', tokens: '寶石',
     wins: names => `${names} 獲勝`, youWin: '你贏了', playAgain: '再玩一局', waitAgain: '等待房主開始下一局',
     pass: '跳過', stuck: '這回合無法行動', yourReserved: '你保留的卡',
+    log: '紀錄', turnN: n => `第 ${n} 輪`, logEmpty: '還沒有人行動', logTook: '拿了', logPassed: '跳過', logGaveBack: '退回',
+    logReturned: what => `退回 ${what}`, logPatron: n => `・貴客來訪 +${n}`,
+    logBought: (gem, tier, pts) => `買下 ${tier} 級${gem}${pts ? `（${pts} 分）` : ''}`, logFor: '，付', logFree: '，免費',
+    logReserved: (gem, tier, pts, deck) => `${deck ? '從牌堆' : ''}保留 ${tier} 級${gem}${pts ? `（${pts} 分）` : ''}`,
+    addBot: '電腦', botLevelLabel: name => `${name} 的程度`, botLevel: { easy: '簡單', normal: '普通', hard: '困難' },
+    botTag: level => `電腦・${level}`,
     took: name => `${name} 拿了寶石`, bought: name => `${name} 買了一張卡`, reservedLine: name => `${name} 保留了一張卡`,
     passed: name => `${name} 跳過`, visited: name => `貴客來訪 ${name}`, visitedYou: '貴客來訪你',
     cardLabel: (gem, points, cost) => `${gem}卡${points ? `，${points} 分` : ''}，需要 ${cost}`,

@@ -1,4 +1,4 @@
-import { CLAIM_SECONDS, DEFAULT_MAHJONG, KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { BOT_LEVELS, type BotLevel, CLAIM_SECONDS, DEFAULT_MAHJONG, KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -151,4 +151,9 @@ export function cleanGemsAction(v: unknown): GemsAction {
     case 'pass': return { type: 'pass' };
     default: throw new RoomError('Bad request');
   }
+}
+
+export function cleanBotLevel(v: unknown): BotLevel {
+  if (!BOT_LEVELS.includes(v as BotLevel)) throw new RoomError('Bad request');
+  return v as BotLevel;
 }

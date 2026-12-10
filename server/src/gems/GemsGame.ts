@@ -12,8 +12,6 @@ export interface GemsSeat {
   bonuses: Gems;
   cards: GemCard[];
   reserved: GemCard[];
-  /** Ids of reserved cards drawn blind from a deck: only these stay hidden from the other players. */
-  blind: string[];
   patrons: Patron[];
 }
 
@@ -36,6 +34,8 @@ export class GemsGame {
   patronChoices: Patron[] = [];
   finalRound = false;
   last: GemsLast | null = null;
+  /** Every turn played, oldest first. */
+  readonly log: GemsLast[] = [];
   result: { winners: number[] } | null = null;
   /** The turn being played, built up until it ends. */
   private pending: GemsLast | null = null;
@@ -44,7 +44,7 @@ export class GemsGame {
 
   constructor(seats: { id: string; seat: number }[], private target: number, random: (below: number) => number, first = 0) {
     const ordered = [...seats].sort((a, b) => a.seat - b.seat);
-    this.players = ordered.map(s => ({ id: s.id, seat: s.seat, tokens: noTokens(), bonuses: noGems(), cards: [], reserved: [], blind: [], patrons: [] }));
+    this.players = ordered.map(s => ({ id: s.id, seat: s.seat, tokens: noTokens(), bonuses: noGems(), cards: [], reserved: [], patrons: [] }));
     this.current = this.first = first % this.players.length;
     this.bank = { ...noTokens(), gold: GOLD_TOKENS };
     for (const g of GEMS) this.bank[g] = TOKENS_PER_GEM;
@@ -103,7 +103,7 @@ export class GemsGame {
   }
 
   private begin(p: GemsSeat, kind: GemsLast['kind']): GemsLast {
-    return { turn: this.turnNumber, seat: p.seat, kind, tokens: noTokens(), returned: noTokens(), card: null, from: null, patron: null };
+    return { turn: this.turnNumber, seat: p.seat, kind, tokens: noTokens(), returned: noTokens(), card: null, tier: null, from: null, patron: null };
   }
 
   private take(p: GemsSeat, gems: Gem[]) {
@@ -128,9 +128,9 @@ export class GemsGame {
     if (p.reserved.length >= RESERVE_LIMIT) throw new RoomError('That is not allowed now');
     if (from === 'table') this.lift(card);
     p.reserved.push(card);
-    if (from === 'deck') p.blind.push(card.id);
     this.pending = this.begin(p, 'reserve');
     this.pending.card = card;
+    this.pending.tier = card.tier;
     this.pending.from = from;
     if (this.bank.gold > 0) { this.bank.gold--; p.tokens.gold++; this.pending.tokens.gold++; }
     this.afterAction(p);
@@ -148,12 +148,13 @@ export class GemsGame {
     const pay = payment(card, p.tokens, p.bonuses);
     if (!pay) throw new RoomError('You cannot afford that card');
     for (const t of TOKENS) { p.tokens[t] -= pay[t]; this.bank[t] += pay[t]; }
-    if (mine) { p.reserved = p.reserved.filter(c => c !== mine); p.blind = p.blind.filter(x => x !== mine.id); }
+    if (mine) p.reserved = p.reserved.filter(c => c !== mine);
     else this.lift(card);
     p.cards.push(card);
     p.bonuses[card.gem]++;
     this.pending = this.begin(p, 'buy');
     this.pending.card = card;
+    this.pending.tier = card.tier;
     this.pending.from = mine ? 'reserve' : 'table';
     this.pending.tokens = pay;
     this.afterAction(p);
@@ -203,6 +204,7 @@ export class GemsGame {
   /** Ends the turn. Once someone reaches the target, the round is finished so everyone has had as many turns. */
   private finish() {
     this.last = this.pending;
+    if (this.pending) this.log.push(this.pending);
     this.pending = null;
     this.step = 'act';
     this.patronChoices = [];

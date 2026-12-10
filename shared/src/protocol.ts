@@ -5,6 +5,7 @@ import type { Board, Side } from './types.ts';
 import type { GomokuBoard } from './gomoku.ts';
 import type { PokerAction, TableSettings, TableView } from './poker.ts';
 import type { GemsAction, GemsSettings, GemsView } from './gems.ts';
+import type { BotLevel } from './gemsBot.ts';
 import type { MahjongAction, MahjongSettings, MahjongView } from './mahjong.ts';
 
 export type GameId = 'xiangqi' | 'chess' | 'gomoku';
@@ -137,6 +138,10 @@ export interface ClientEvents {
   'gems:remove': (key: number) => void;
   'gems:rename': (name: string) => void;
   'gems:start': () => void;
+  /** The host puts a computer player in an empty seat. */
+  'gems:addBot': (seat: number) => void;
+  /** The host sets a computer player's level, by its key. */
+  'gems:botLevel': (key: number, level: BotLevel) => void;
   'gems:act': (action: GemsAction) => void;
 
   /** Mahjong tables: four seats, fixed during a match. */

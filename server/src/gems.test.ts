@@ -214,19 +214,20 @@ describe('GemsTable', () => {
     expect(() => table.start('a')).toThrow('Two connected players are needed to start');
   });
 
-  it('hides blind reserves from everyone but their owner, and shows board picks to all', () => {
+  it('shows every reserved card to everyone, and keeps a log of the turns', () => {
     table.start('a');
     const first = view('a').play!.turn === 0 ? 'a' : 'b';
     const other = first === 'a' ? 'b' : 'a';
     table.act(first, { type: 'reserveTop', tier: 2 });
     const seatOf = (id: string) => view(id).yourSeat;
     expect(view(first).play!.players.find(p => p.seat === seatOf(first))!.reserved[0]).not.toBeNull();
-    expect(view(other).play!.players.find(p => p.seat === seatOf(first))!.reserved[0]).toBeNull();
-    expect(view(other).play!.last!.card).toBeNull();
+    const drawn = view(first).play!.players.find(p => p.seat === seatOf(first))!.reserved[0];
+    expect(view(other).play!.players.find(p => p.seat === seatOf(first))!.reserved[0]).toEqual(drawn);
+    expect(view(other).play!.last!.card).toEqual(drawn);
     const picked = view(other).play!.board[0]!.find(Boolean)!;
     table.act(other, { type: 'reserve', card: picked.id });
     expect(view(first).play!.players.find(p => p.seat === seatOf(other))!.reserved[0]).toEqual(picked);
-    expect(view(first).play!.last!.card).toEqual(picked);
+    expect(view(first).play!.log.map(x => [x.kind, x.from, x.tier, x.card])).toEqual([['reserve', 'deck', 2, drawn], ['reserve', 'table', 1, picked]]);
   });
 
   it('passes the turn of a player who is away, and gives their seat back when they return', () => {

@@ -25,7 +25,7 @@ function Flying({ f, done }: { f: Flight; done: (id: number) => void }) {
   const sx = f.to.width / f.from.width, sy = f.to.height / f.from.height;
   const end = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
   const frames: Keyframe[] = f.fold
-    ? [{ transform: 'none' }, { transform: end, offset: LAND, easing: 'ease-in' }, { transform: `translate(${dx}px, ${dy}px) scale(0.001, ${sy})` }]
+    ? [{ transform: 'none', easing: 'cubic-bezier(0.77, 0, 0.175, 1)' }, { transform: end, offset: LAND, easing: 'ease-in' }, { transform: `translate(${dx}px, ${dy}px) scale(0.001, ${sy})` }]
     : [{ transform: 'none', opacity: 1 }, { transform: end, opacity: 1, offset: 0.88 }, { transform: end, opacity: 0 }];
   const style = { left: f.from.left, top: f.from.top, width: f.from.width, height: f.from.height };
   const w = f.what;
@@ -74,16 +74,19 @@ export function GemsMotion({ view, root }: { view: GemsView; root: RefObject<HTM
     const strip = `.gplayer[data-seat="${last.seat}"]`;
     const pile = (k: Token) => rect(`[data-pile="${k}"] .gtoken:last-child`) ?? rect(`[data-pile="${k}"]`);
     const held = (k: Token) => rect(`${strip} [data-tc="${k}"] .gtoken`);
-    let delay = 0;
+    const coins: Omit<Flight, 'delay'>[] = [];
     const tokens = (t: Tokens, toPlayer: boolean) => {
       for (const k of TOKENS) for (let n = 0; n < t[k]; n++) {
         const a = pile(k), b = held(k);
-        if (a && b) out.push({ id: ++flightId, what: { token: k }, from: toPlayer ? a : b, to: toPlayer ? b : a, delay: delay += 70 });
+        if (a && b) coins.push({ id: ++flightId, what: { token: k }, from: toPlayer ? a : b, to: toPlayer ? b : a });
       }
     };
     if (last.kind === 'take' || last.kind === 'reserve') tokens(last.tokens, true);
     if (last.kind === 'buy') tokens(last.tokens, false);
     tokens(last.returned, false);
+    // A short stagger reads as one handful of gems; past 280ms in all it only holds the table up.
+    const step = Math.min(70, 280 / Math.max(1, coins.length));
+    coins.forEach((c, i) => out.push({ ...c, delay: Math.round((i + 1) * step) }));
 
     const card = last.card;
     if (card) {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   GEMS, HAND_LIMIT, RESERVE_LIMIT, TIERS, TOKENS, canTake, noTokens, payment, tokenCount,
-  type Gem, type GemCard, type Gems, type GemsAction, type GemsPlayer, type GemsView, type Tier, type Token, type Tokens,
+  type Gem, type GemCard, type Gems, type GemsAction, type GemsLast, type GemsPlayer, type GemsView, type Tier, type Token, type Tokens,
 } from '@xiangqi/shared';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { useText } from '../lib/i18n.ts';
@@ -10,6 +10,7 @@ import { mainGlass, quietGlass } from '../ui/glass.ts';
 import { ArtDefs } from './CardArt.tsx';
 import { GemsMotion } from './GemsMotion.tsx';
 import { RemoveButton } from '../components/RemoveButton.tsx';
+import { Dialog } from '../components/Dialog.tsx';
 import { GemCardBack, GemCardFace, Bonuses, PatronTile, TokenChip, useSpell } from './Pieces.tsx';
 
 /**
@@ -61,27 +62,91 @@ function TokenCounts({ tokens, onPick, picked }: { tokens: Tokens; onPick?: (t: 
   );
 }
 
+/** Tokens in a line of the log, small. */
+function LogChips({ tokens }: { tokens: Tokens }) {
+  return <span className="logchips">{TOKENS.flatMap(k => Array.from({ length: tokens[k] }, (_, i) => <TokenChip key={`${k}${i}`} gem={k} size={16} />))}</span>;
+}
+
+/** One turn in the log, in words and chips: what was taken, bought or reserved, what went back, and who visited. */
+function LogLine({ x, name }: { x: GemsLast; name: string }) {
+  const t = useText();
+  const spell = useSpell();
+  const card = x.card;
+  return (
+    <li data-seat={x.seat}>
+      <b>{name}</b>{' '}
+      {x.kind === 'take' && <>{t.gems.logTook}<LogChips tokens={x.tokens} /></>}
+      {x.kind === 'pass' && t.gems.logPassed}
+      {x.kind === 'buy' && card && <>{t.gems.logBought(t.gems.gem[card.gem], card.tier, card.points)}{tokenCount(x.tokens) > 0 ? <>{t.gems.logFor}<LogChips tokens={x.tokens} /></> : t.gems.logFree}</>}
+      {x.kind === 'reserve' && card && <>{t.gems.logReserved(t.gems.gem[card.gem], card.tier, card.points, x.from === 'deck')}{x.tokens.gold > 0 && <LogChips tokens={x.tokens} />}</>}
+      {tokenCount(x.returned) > 0 && <span className="logmore" aria-label={t.gems.logReturned(spell(x.returned))}>{t.gems.logGaveBack}<LogChips tokens={x.returned} /></span>}
+      {x.patron && <span className="logmore">{t.gems.logPatron(x.patron.points)}</span>}
+    </li>
+  );
+}
+
+/**
+ * Every move so far in a dialog like the chat history, by turn: a turn is one move from each player, in the order they
+ * play. The newest turn is on top, where new moves arrive.
+ */
+export function GameLog({ play, onClose }: { play: NonNullable<GemsView['play']>; onClose: () => void }) {
+  const t = useText();
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => { list.current?.scrollTo({ top: 0 }); }, [play.log.length]);
+  const name = (seat: number) => play.players.find(p => p.seat === seat)?.name ?? '';
+  const size = play.players.length;
+  const turns: GemsLast[][] = [];
+  play.log.forEach((x, i) => (turns[Math.floor(i / size)] ??= []).push(x));
+  return (
+    <Dialog title={t.gems.log} onClose={onClose}>
+      {play.log.length === 0
+        ? <p className="chatempty">{t.gems.logEmpty}</p>
+        : <ol className="glog" ref={list}>{turns.map((moves, i) => (
+            <li key={i}><h4>{t.gems.turnN(i + 1)}</h4><ol>{moves.map(x => <LogLine key={x.turn} x={x} name={name(x.seat)} />)}</ol></li>
+          )).reverse()}</ol>}
+      <GlassButton material="tinted" className={quietGlass} onClick={onClose}>{t.close}</GlassButton>
+    </Dialog>
+  );
+}
+
 function PlayerStrip({ p, view, onReserved, selected }: { p: GemsPlayer; view: GemsView; onReserved?: (c: GemCard) => void; selected: string | null }) {
   const t = useText();
   const play = view.play!;
   const acting = !play.result && play.turn === p.seat;
   const winner = play.result?.winners.includes(p.seat);
+  // A win seen as it happens gets a moment; a finished game opened later just shows the ring.
+  const wasWinner = useRef(!!winner);
+  const [crowned, setCrowned] = useState(false);
+  useEffect(() => {
+    if (winner && !wasWinner.current) setCrowned(true);
+    if (!winner) setCrowned(false);
+    wasWinner.current = !!winner;
+  }, [winner]);
+  // Points gained while watching rise from the score; the score the page opens on does not.
+  const seenPoints = useRef(p.points);
+  const [gain, setGain] = useState<{ n: number; at: number } | null>(null);
+  useEffect(() => {
+    const n = p.points - seenPoints.current;
+    seenPoints.current = p.points;
+    if (n > 0) setGain({ n, at: Date.now() });
+  }, [p.points]);
   return (
-    <div className={`gplayer${acting ? ' acting' : ''}${winner ? ' winner' : ''}${p.key === view.yourKey ? ' mine' : ''}`} data-seat={p.seat}>
+    <div className={`gplayer${acting ? ' acting' : ''}${winner ? ' winner' : ''}${crowned ? ' crowned' : ''}${p.key === view.yourKey ? ' mine' : ''}`} data-seat={p.seat}>
       <div className="who">
         <b className="name">{p.name}{p.key === view.yourKey && t.you}</b>
+        {p.bot && <span className="away">{t.gems.botTag(t.gems.botLevel[p.bot])}</span>}
         {!p.connected && <span className="away">{t.away}</span>}
         <RemoveButton person={p} host={view.youAreHost} event="gems:remove" />
-        <span className="score">{t.gems.points(p.points)}</span>
+        <span className="score">{t.gems.points(p.points)}
+          {gain && <i key={gain.at} className="gain" aria-hidden="true" onAnimationEnd={() => setGain(null)}>+{gain.n}</i>}
+        </span>
       </div>
       <Bonuses bonuses={p.bonuses} bought={p.bought} />
       <TokenCounts tokens={p.tokens} />
       <div className="extras">
-        {p.reserved.map((c, i) => c
-          ? (onReserved
-            ? <button key={c.id} type="button" className={`mini${selected === c.id ? ' picked' : ''}`} data-card={c.id} onClick={() => onReserved(c)}><GemCardFace card={c} /></button>
-            : <div key={c.id} className="mini" data-card={c.id}><GemCardFace card={c} /></div>)
-          : <div key={i} className="mini" data-hidden={i}><GemCardBack tier={1} /></div>)}
+        {p.reserved.map(c => onReserved
+          ? <button key={c.id} type="button" className={`mini${selected === c.id ? ' picked' : ''}`} data-card={c.id} onClick={() => onReserved(c)}><GemCardFace card={c} /></button>
+          : <div key={c.id} className="mini" data-card={c.id}><GemCardFace card={c} /></div>)}
         {p.patrons.map(x => <div key={x.id} className="mini patron-mini" data-patron={x.id}><PatronTile patron={x} /></div>)}
       </div>
     </div>
@@ -190,7 +255,7 @@ export function GemsBoard({ view }: { view: GemsView }) {
       </div>
 
       <p className={`gstatus${myTurn ? ' mine' : ''}`} role="status">
-        {status}{play.finalRound && !play.result && <span className="final">{t.gems.finalRound}</span>}
+        <span key={status} className="gstatus-text">{status}</span>{play.finalRound && !play.result && <span className="final">{t.gems.finalRound}</span>}
       </p>
 
       {browsing && (
