@@ -14,7 +14,12 @@ export function createApp() {
     // Never let Cloudflare or the browser keep a 404: one served mid-deploy would outlive the fix.
     const notFound = () => { res.statusCode = 404; res.setHeader('Cache-Control', 'no-store'); res.end('Not found'); };
     if (req.url === '/health') res.end('ok');
-    else files()?.(req, res, notFound) ?? notFound();
+    else {
+      // sirv answers the request itself and returns nothing, so only a missing build falls through to here.
+      const serve = files();
+      if (serve) serve(req, res, notFound);
+      else notFound();
+    }
   });
   const io = new Server<ClientEvents, ServerEvents>(http, { maxHttpBufferSize: 10_000 });
   return { http, io, rooms: attachHandlers(io) };

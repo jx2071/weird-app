@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { clientFiles } from './app.ts';
+import { clientFiles, createApp } from './app.ts';
 
 describe('clientFiles', () => {
   let dir: string; let server: Server;
@@ -32,5 +32,19 @@ describe('clientFiles', () => {
     expect(await get('/assets/new.js')).toEqual([200, 'new']);
     expect(await get('/assets/old.js')).toEqual([200, 'old']); // pages still on the old build keep working
     expect((await get('/'))[1]).toContain('new.js');
+  });
+
+  it('answers each request once through the real app, file or not', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'dist-'));
+    const { http, io } = createApp();
+    server = http;
+    await new Promise<void>(r => http.listen(0, r));
+    const get = (path: string) => fetch(`http://127.0.0.1:${(http.address() as AddressInfo).port}${path}`).then(async r => [r.status, await r.text()] as const);
+    // Served or not, nothing may try to answer a second time (that throws, and takes the whole server down).
+    expect((await get('/'))[0]).toBeLessThan(500);
+    expect((await get('/no-such-file.js'))[0]).toBeLessThan(500);
+    expect((await get('/game/gems'))[0]).toBeLessThan(500);
+    expect(await get('/health')).toEqual([200, 'ok']);
+    io.close();
   });
 });
