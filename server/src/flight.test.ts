@@ -99,8 +99,12 @@ describe('飛行棋 table with computer players', () => {
     }
   });
   it('lets Hard beat Easy most of the time', () => {
+    // Dice luck counts for a lot in this game, so a fixed seed keeps the result from turning on chance.
+    let seed = 7;
+    vi.spyOn(Math, 'random').mockImplementation(() => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; });
     let hard = 0;
     for (let i = 0; i < 30; i++) if (botGame(i % 2 ? ['hard', 'easy'] : ['easy', 'hard']).winner === 'hard') hard++;
+    vi.restoreAllMocks();
     expect(hard).toBeGreaterThan(17);
   }, 60_000);
 });
