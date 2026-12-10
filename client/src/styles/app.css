@@ -57,6 +57,7 @@ label input { width: 100%; }
 .gamecell .pair img { width: 84px; }
 .gamecell .pair.stones img { width: 80px; }
 .gamecell .pair.cards img { width: 68px; }
+.gamecell .pair.planes img { width: 74px; }
 .gamecell h2 { font-size: 28px; line-height: 1.15; font-weight: 500; letter-spacing: -.01em; }
 :lang(zh-Hant) .gamecell h2 { font-weight: 700; letter-spacing: 0; }
 .gamecell p { font-size: 15px; line-height: 22px; color: var(--text-2); }
@@ -343,7 +344,9 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 /* One area for the moves even without your cards beside them; an area named but not laid out adds a stray column. */
 /* Under the felt: the switch for showing the cards large below it, then the board and your cards, apart. */
 .belowswitch { display: flex; justify-content: flex-end; }
-.cardsbelow { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; gap: 16px 32px; }
+.cardsbelow { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; gap: 16px 32px; animation: below-in 240ms var(--ease) both; }
+/* Shown with the eye: the cards come down from under the table. Hiding is instant. */
+@keyframes below-in { from { opacity: 0; transform: translateY(-8px); } }
 .cardsbelow section { display: grid; justify-items: center; align-content: start; gap: 8px; }
 .cardsbelow h3 { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .cardsbelow .cards { display: flex; align-items: center; gap: 6px; }
@@ -364,6 +367,8 @@ button.brand { all: unset; display: inline-flex; align-items: center; gap: 10px;
 .actionbar .yourturn { font-size: 15px; font-weight: 500; color: #8fd1b6; }
 /* Off your turn the line keeps its height, so nothing below it jumps when your turn comes. */
 .actionbar .yourturn.waiting { min-height: 1lh; }
+/* Your turn arriving: a short rise, so it catches the eye on a busy table. The line keeps its height either way. */
+.actionbar .yourturn-text { display: inline-block; animation: statusin 220ms var(--ease) both; }
 .actionbar .row, .mine-tools .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .moves, .runs { display: grid; gap: 12px; }
 .sizing { display: grid; gap: 8px; }
@@ -877,6 +882,9 @@ button.tc:disabled { opacity: .35; cursor: default; }
 .mjboard.going .dice .die { width: 20px; height: 20px; }
 .wildshow { display: grid; justify-items: center; gap: 2px; font-size: 12px; color: #e2b84f; }
 .wildshow svg { width: 34px; height: auto; }
+/* Each hand's wild tile turns face up once the dice have settled. */
+.wildshow > svg:first-child { animation: wildflip .36s var(--ease) .45s both; }
+@keyframes wildflip { from { transform: perspective(400px) rotateY(90deg); opacity: 0; } }
 .dice { display: flex; gap: 6px; }
 .dice .die { width: 26px; height: 26px; animation: tumble .6s var(--out) both; }
 @keyframes tumble { from { transform: rotate(-240deg) scale(.5); opacity: 0; } }
@@ -897,6 +905,9 @@ button.tc:disabled { opacity: .35; cursor: default; }
 .mjactions .ask { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 12px;
   background: color-mix(in srgb, var(--turn) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--turn) 40%, transparent); }
 .mjactions .ask p { flex: 1 1 180px; margin: 0; }
+/* A chance to claim: it rises in, since it is the one moment that needs a quick answer. */
+.mjactions .ask.claim { animation: askin .2s var(--ease) both; }
+@keyframes askin { from { opacity: 0; transform: translateY(6px); } }
 .mjactions .claimtile { width: 34px; }
 .chowpick { display: flex; align-items: center; gap: 4px; }
 .chowpick svg.t { width: 20px; }
@@ -1014,3 +1025,107 @@ button.tc:disabled { opacity: .35; cursor: default; }
 .board.gomoku .fiveline { stroke-dasharray: 1000; animation: fivedraw .6s var(--ease) .15s both; }
 @keyframes fivedraw { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .board.gomoku .stone.drop, .board.gomoku .fiveline { animation: none; } }
+
+/* 飛行棋 ------------------------------------------------------------------------------------------------ */
+.pair.planes img { width: 96px; }
+.pair.planes img + img { margin-left: -6px; transform: translateY(14px) rotate(12deg); }
+.flightwait { width: min(1120px, 100%); }
+.flightwait:is(.playing, .finished) { width: min(1400px, 100%); grid-template-columns: minmax(0, 1fr); }
+.flight-play { display: grid; gap: 20px; }
+.fl-boardwrap { justify-self: center; width: min(100%, 720px); }
+.flightboard { display: block; width: 100%; height: auto; }
+/* Wide screens: the board as big as the height allows, the players and the die in a column beside it. */
+@media (min-width: 1000px) {
+  .flight-play { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+  .fl-boardwrap { width: min(100%, calc(100dvh - 210px), 860px); }
+}
+
+/* A plane moves one stop at a time. A step eases in and out, so each square reads as its own beat; a take-off,
+   the run into the centre and the taxi to the bay ease out; a jump hops; a flight cruises the dashed route, lifting
+   off and settling. A plane that is not moving snaps, so a new game or a catch-up lands at once. */
+.fl-plane { transition: transform 0s cubic-bezier(.45, 0, .25, 1); }
+.fl-plane.going.launch, .fl-plane.going.arrive, .fl-plane.going.park { transition-timing-function: cubic-bezier(.23, 1, .32, 1); }
+.fl-plane.going.jump { transition-timing-function: cubic-bezier(.33, 0, .2, 1); }
+.fl-plane.going.fly { transition-timing-function: cubic-bezier(.5, 0, .3, 1); }
+.fl-plane.going.jump .fl-lift { animation: fl-hop linear both; }
+.fl-plane.going.fly .fl-lift { animation: fl-cruise linear both; }
+.fl-plane.going.launch .fl-lift { animation: fl-takeoff linear both; }
+/* Lift reads as size: the plane grows as it rises toward the viewer and shrinks back as it lands. */
+@keyframes fl-hop { 0% { scale: 1; } 45% { scale: 1.42; animation-timing-function: cubic-bezier(.4, 0, .6, 1); } 100% { scale: 1; } }
+@keyframes fl-cruise { 0% { scale: 1; } 22% { scale: 1.5; } 78% { scale: 1.5; } 100% { scale: 1; } }
+@keyframes fl-takeoff { 0% { scale: .8; } 100% { scale: 1; } }
+.fl-plane.going { pointer-events: none; }
+.fl-plane .fl-turnto { transition: transform .18s cubic-bezier(.23, 1, .32, 1); }
+.fl-plane.pick { cursor: pointer; outline: none; }
+.fl-plane .fl-ring { animation: fl-ready 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.fl-plane.pick:hover .fl-ring, .fl-plane.pick:focus-visible .fl-ring, .fl-plane.chosen .fl-ring { fill-opacity: .4; stroke-width: 3.5; }
+.fl-plane.chosen .fl-ring { animation: none; }
+@keyframes fl-ready { 0%, 100% { scale: 1; opacity: .9; } 50% { scale: 1.12; opacity: .55; } }
+/* The previewed move draws in quickly; its destination pulses gently and takes the second tap. */
+.fl-preview { animation: fl-show .16s ease-out both; }
+@keyframes fl-show { from { opacity: 0; } }
+.fl-dest, .fl-stop { cursor: pointer; outline: none; }
+.fl-stop:hover > circle, .fl-dest:hover > circle { fill-opacity: .45; }
+.fl-dest > circle, .fl-stop > circle { animation: fl-ready 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.fl-dest:focus-visible > circle { stroke-width: 4; }
+.fl-choose { display: grid; gap: 10px; }
+.fl-hint { margin: 0; color: var(--text-2); font-size: 13px; text-align: center; }
+.fl-turn { animation: fl-turn .3s var(--out) both; }
+@keyframes fl-turn { from { opacity: 0; } }
+
+.fl-side { display: grid; gap: 16px; align-content: start; }
+.fl-players { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fl-players li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px;
+  border-radius: 12px; border: 1px solid var(--line); transition: border-color .2s, background-color .2s; }
+.fl-players li.on { border-color: var(--paint); background: color-mix(in srgb, var(--paint) 12%, transparent); }
+.fl-players svg { width: 32px; height: 32px; }
+.fl-players div { display: grid; min-width: 0; }
+.fl-players b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.fl-players span, .fl-players em { font-size: 13px; color: var(--text-2); font-style: normal; font-variant-numeric: tabular-nums; }
+.fl-status h3 { margin: 0 0 8px; font-size: 18px; font-weight: 500; }
+.fl-last { margin: 0; }
+.fl-last, .fl-sixes { margin: 0; color: var(--text-2); font-size: 14px; }
+.fl-sixes { margin-top: 8px; }
+/* The die in the tower: it tumbles in on each roll, and when tapping it rolls, a ring breathes round it. */
+.fl-cdie-face { transform-box: fill-box; transform-origin: center; animation: tumble .6s var(--out) both; }
+.fl-cdie.ready { cursor: pointer; outline: none; }
+.fl-hub { transition: fill .3s ease; }
+/* A capture: the struck plane shudders and flashes; a flash, a ring and sparks burst over it. */
+.fl-plane.hit .fl-lift { animation: fl-shudder .52s ease-out both; }
+@keyframes fl-shudder {
+  0% { translate: 0 0; filter: brightness(1); } 12% { translate: -3px 1px; filter: brightness(2.2); } 28% { translate: 3px -1px; }
+  44% { translate: -2px 0; filter: brightness(1.3); } 60% { translate: 1px 0; } 100% { translate: 0 0; filter: brightness(1); opacity: .55; }
+}
+.fl-hit-flash, .fl-hit-ring { transform-box: fill-box; transform-origin: center; }
+.fl-hit-flash { animation: fl-flash .32s ease-out both; }
+.fl-hit-ring { animation: fl-ring-out .5s cubic-bezier(.2, .7, .3, 1) both; }
+.fl-hit-spark { transform-origin: 0 0; transform-box: view-box; animation: fl-spark .45s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes fl-flash { from { opacity: .9; scale: .4; } to { opacity: 0; scale: 1.2; } }
+@keyframes fl-ring-out { from { opacity: 1; scale: .3; stroke-width: 5; } to { opacity: 0; scale: 1.5; stroke-width: 1; } }
+@keyframes fl-spark { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 14px 0; } }
+
+/* A stack blown up: the planes there shrink into the fireball, then reappear in their hangars. */
+.fl-plane.doomed .fl-lift { animation: fl-doomed .3s ease-in .08s both; }
+@keyframes fl-doomed { 30% { filter: brightness(2.5); } to { opacity: 0; scale: .2; filter: brightness(2.5); } }
+.fl-plane.reborn { transition: none !important; }
+.fl-plane.reborn .fl-lift { animation: fl-reborn .4s cubic-bezier(.23, 1, .32, 1) both; }
+@keyframes fl-reborn { from { opacity: 0; scale: .5; } }
+.fl-boom > * { transform-box: fill-box; transform-origin: center; }
+.fl-boom-flash { animation: fl-flash .28s ease-out both; }
+.fl-boom-fire { animation: fl-fire .8s cubic-bezier(.2, .8, .3, 1) both; }
+.fl-boom-wave { animation: fl-wave .7s cubic-bezier(.15, .7, .3, 1) both; }
+.fl-boom-smoke { opacity: 0; animation: fl-smoke .8s ease-out both; }
+.fl-boom-bit { animation: fl-bit .85s cubic-bezier(.15, .75, .35, 1) both; }
+@keyframes fl-fire { 0% { scale: .15; opacity: 1; } 35% { scale: 1; opacity: 1; } 100% { scale: 1.25; opacity: 0; } }
+@keyframes fl-wave { from { scale: .1; opacity: .9; stroke-width: 8; } to { scale: 1; opacity: 0; stroke-width: 1; } }
+@keyframes fl-smoke { 0% { opacity: 0; scale: .4; } 30% { opacity: .75; } 100% { opacity: 0; scale: 1.5; translate: 0 -10px; } }
+@keyframes fl-bit { from { translate: 0 0; rotate: 0deg; opacity: 1; } 80% { opacity: 1; } to { translate: var(--dx) var(--dy); rotate: var(--spin); opacity: 0; } }
+.fl-can.full { animation: fl-can-in .4s var(--out) both; transform-box: fill-box; transform-origin: center; }
+@keyframes fl-can-in { from { opacity: 0; scale: .5; } }
+.fl-cdie-ring { animation: fl-ready 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.fl-cdie.ready:hover .fl-cdie-ring, .fl-cdie.ready:focus-visible .fl-cdie-ring { stroke-width: 4; }
+.fl-pick { display: flex; align-items: center; gap: 12px; margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .fl-plane, .fl-plane .fl-turnto { transition: none !important; }
+  .fl-plane .fl-ring, .fl-plane .fl-lift, .fl-dest > circle, .fl-stop > circle, .fl-cdie-face, .fl-cdie-ring, .fl-can, .fl-turn, .fl-hitfx *, .fl-boom *, .fl-plane.hit .fl-lift, .fl-plane.doomed .fl-lift, .fl-plane.reborn .fl-lift { animation: none !important; }
+}

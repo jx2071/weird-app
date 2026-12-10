@@ -12,3 +12,5 @@ export * from './gemsDeck.ts';
 export * from './mahjong.ts';
 export * from './chat.ts';
 export * from './gomoku.ts';
+export * from './flight.ts';
+export * from './flightBot.ts';

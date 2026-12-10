@@ -63,7 +63,7 @@ function Board({ view, me }: { view: MahjongView; me: number }) {
       <div className="mjinfo">
         <span className="round">{t.mj.roundOf(t.mj.winds[hand.roundWind]!)} · {t.mj.handN(hand.number)}</span>
         {hand.wildTile !== null && (
-          <div className="wildshow"><Tile tile={hand.wildTile} wild size={34} label={`${t.mj.wild} ${kindName(kindOf(hand.wildTile))}`} /><span>{t.mj.wild}</span></div>
+          <div className="wildshow" key={hand.number}><Tile tile={hand.wildTile} wild size={34} label={`${t.mj.wild} ${kindName(kindOf(hand.wildTile))}`} /><span>{t.mj.wild}</span></div>
         )}
         {hand.dice && <Dice dice={hand.dice} />}
         {hand.dice && <span className="left">{t.mj.wallLeft(hand.live)}{hand.live <= KONG_ONLY_LEFT && hand.step !== 'done' && <em>{t.mj.kongOnly}</em>}</span>}

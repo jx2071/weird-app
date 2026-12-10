@@ -5,6 +5,7 @@ import type { Board, Side } from './types.ts';
 import type { GomokuBoard } from './gomoku.ts';
 import type { PokerAction, TableSettings, TableView } from './poker.ts';
 import type { GemsAction, GemsSettings, GemsView } from './gems.ts';
+import type { FlightAction, FlightSettings, FlightView } from './flight.ts';
 import type { BotLevel } from './gemsBot.ts';
 import type { MahjongAction, MahjongSettings, MahjongView } from './mahjong.ts';
 
@@ -59,7 +60,7 @@ export interface GomokuView extends RoomBase { game: 'gomoku'; board: GomokuBoar
 export type RoomView = XiangqiView | ChessView | GomokuView;
 
 /** Every kind of place on the site: the two-player board rooms, and the poker and gems tables. */
-export type PlaceKind = GameId | 'holdem' | 'gems' | 'mahjong';
+export type PlaceKind = GameId | 'holdem' | 'gems' | 'mahjong' | 'flight';
 /** One open room as the status page lists it. */
 export interface RoomSummary {
   kind: PlaceKind;
@@ -144,6 +145,22 @@ export interface ClientEvents {
   'gems:botLevel': (key: number, level: BotLevel) => void;
   'gems:act': (action: GemsAction) => void;
 
+  /** 飛行棋 tables, run like the gems tables. */
+  'fly:create': (who: Identity & { settings?: FlightSettings }, reply: (r: JoinReply) => void) => void;
+  'fly:join': (who: Identity & { code: string }, reply: (r: JoinReply) => void) => void;
+  'fly:leave': () => void;
+  'fly:sit': (seat: number) => void;
+  'fly:stand': () => void;
+  'fly:settings': (settings: FlightSettings) => void;
+  /** The host removes someone, by their key. */
+  'fly:remove': (key: number) => void;
+  'fly:rename': (name: string) => void;
+  'fly:start': () => void;
+  /** The host seats a computer player in an empty seat. */
+  'fly:addBot': (seat: number) => void;
+  'fly:botLevel': (key: number, level: BotLevel) => void;
+  'fly:act': (action: FlightAction) => void;
+
   /** Mahjong tables: four seats, fixed during a match. */
   'mj:create': (who: Identity & { settings?: MahjongSettings }, reply: (r: JoinReply) => void) => void;
   'mj:join': (who: Identity & { code: string }, reply: (r: JoinReply) => void) => void;
@@ -175,6 +192,7 @@ export interface ServerEvents {
   'room:removed': (message: Message) => void;
   'table:state': (table: TableView) => void;
   'gems:state': (table: GemsView) => void;
+  'fly:state': (table: FlightView) => void;
   'mj:state': (table: MahjongView) => void;
   'chat:message': (message: ChatMessage) => void;
 }

@@ -11,15 +11,16 @@ import type { AuroraPalette } from './aurora.ts';
  * The games on the home page, in scroll order. Each gets a section on the left and a 3D piece on the right.
  * A new game adds an entry here and a builder in pieces.ts.
  */
-export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'holdem', 'gems', 'mahjong', 'gomoku'];
+export const SHOWCASE: SiteGame[] = ['xiangqi', 'chess', 'gomoku', 'flight', 'gems', 'mahjong', 'holdem'];
 
-/** The light behind each game's piece: jade into crimson, ice into violet, emerald into gold, ruby into violet, jade into red, amber into teal. */
+/** The light behind each game's piece, in list order: jade into crimson, ice into violet, amber into teal, sky into red, ruby into violet, jade into red, emerald into gold. */
 const AURORA: Record<SiteGame, AuroraPalette> = {
   xiangqi: { low: '#38d6a0', high: '#c8324a' },
   chess: { low: '#79d4ff', high: '#7a5cff' },
   holdem: { low: '#2fe08a', high: '#f2c14e' },
   gems: { low: '#ff3d6e', high: '#8a4dff' },
   mahjong: { low: '#2fbf8a', high: '#d23a3a' },
+  flight: { low: '#2b93ec', high: '#ec4a2c' },
   gomoku: { low: '#e0a64a', high: '#2b9a8f' },
 };
 
@@ -37,11 +38,11 @@ export function Showcase() {
     let cancelled = false;
     // three.js and GSAP load after the text is on screen, and only on this page.
     void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), import('./stage.ts'), import('./pieces.ts')])
-      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece, mahjongPiece, gomokuPiece }]) => {
+      .then(([{ gsap }, { ScrollTrigger }, { createStage }, { xiangqiPiece, chessPiece, pokerPiece, rubyPiece, mahjongPiece, flightPiece, gomokuPiece }]) => {
         if (cancelled || !root.current || !stageHost.current) return;
         gsap.registerPlugin(ScrollTrigger);
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, gomoku: gomokuPiece, holdem: pokerPiece, gems: rubyPiece, mahjong: mahjongPiece } satisfies Record<SiteGame, unknown>;
+        const builders = { xiangqi: xiangqiPiece, chess: chessPiece, gomoku: gomokuPiece, holdem: pokerPiece, gems: rubyPiece, mahjong: mahjongPiece, flight: flightPiece } satisfies Record<SiteGame, unknown>;
         const stage = createStage(stageHost.current, SHOWCASE.map(g => builders[g]), still, SHOWCASE.map(g => AURORA[g]));
         const sections = [...root.current.querySelectorAll<HTMLElement>('.show')];
 
@@ -92,7 +93,7 @@ export function Showcase() {
       <div className="stage3d" ref={stageHost} aria-hidden="true" />
       <div className="shows">
         {SHOWCASE.map((game, i) => {
-          const title = game === 'holdem' ? t.holdem : game === 'gems' ? t.gems.name : game === 'mahjong' ? t.mj.name : text(game).title;
+          const title = game === 'holdem' ? t.holdem : game === 'gems' ? t.gems.name : game === 'mahjong' ? t.mj.name : game === 'flight' ? t.fly.name : text(game).title;
           return (
             <section key={game} className="show" aria-labelledby={`show-${game}`}>
               <p className="reveal count">{String(i + 1).padStart(2, '0')} / {String(SHOWCASE.length).padStart(2, '0')}</p>

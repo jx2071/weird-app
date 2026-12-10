@@ -13,6 +13,8 @@ interface Flight {
 }
 
 const FLY = 420;
+/** Tiles in your hand sliding to their sorted place, after a draw joins it or a tile leaves it. */
+const SLIDE = 180;
 const DEAL_STEP = 35;
 /** How long a discard rests in the middle before going to its pile. */
 const HOLD = 450;
@@ -49,8 +51,8 @@ function centred(at: DOMRect, like: DOMRect) {
 /**
  * Motion at a mahjong table, worked out by comparing where every tile was with where it is now: a discard flies
  * from its hand to the middle of the table, rests, then goes to its owner's pile; a claimed tile flies from the
- * middle into the claimer's meld, your own draws come off the
- * wall, and a new hand deals your tiles in from the wall. Nothing moves on the state the page opens on, or with
+ * middle into the claimer's meld, your own draws come off the wall, your hand slides into its new order, and a
+ * new hand deals your tiles in from the wall. Nothing moves on the state the page opens on, or with
  * reduced motion.
  */
 export function MahjongMotion({ view, root }: { view: MahjongView; root: RefObject<HTMLDivElement | null> }) {
@@ -63,8 +65,17 @@ export function MahjongMotion({ view, root }: { view: MahjongView; root: RefObje
     const el = root.current, play = view.play;
     if (!el || !play) return;
     const before = places.current;
+    // A tile still sliding along your hand counts as where it is going; where it shows is kept, to slide on from.
+    const showing = new Map<number, DOMRect>();
+    const placeOf = (t: SVGElement) => {
+      const rect = t.getBoundingClientRect();
+      if (!t.getAnimations().some(a => a.id === 'slide')) return rect;
+      showing.set(Number(t.dataset.tile), rect);
+      const shift = new DOMMatrix(getComputedStyle(t).transform).m41;
+      return new DOMRect(rect.left - shift, rect.top, rect.width, rect.height);
+    };
     const now = new Map<number, Spot>();
-    el.querySelectorAll<SVGElement>(PLACED).forEach(t => now.set(Number(t.dataset.tile), { rect: t.getBoundingClientRect(), area: areaOf(t) }));
+    el.querySelectorAll<SVGElement>(PLACED).forEach(t => now.set(Number(t.dataset.tile), { rect: placeOf(t), area: areaOf(t) }));
     places.current = now;
     const spotEl = el.querySelector<SVGElement>('.mjspot [data-tile]');
     const spotNow = spotEl ? { tile: Number(spotEl.dataset.tile), rect: spotEl.getBoundingClientRect() } : null;
@@ -97,7 +108,18 @@ export function MahjongMotion({ view, root }: { view: MahjongView; root: RefObje
 
     for (const [tile, spot] of now) {
       const was = before.get(tile);
-      if (was && was.area === spot.area) continue;
+      if (was && was.area === spot.area) {
+        // Still in your hand but somewhere else along it: it slides there instead of jumping. Only across, so a tile
+        // lifted by being picked never counts as a move.
+        const t = Math.abs(was.rect.left - spot.rect.left) > 1 ? el.querySelector<SVGElement>(`.mjme .mjhand [data-tile="${tile}"]`) : null;
+        if (t) {
+          // Its place changed: from wherever it shows now, even part way along a slide, to the new place.
+          const dx = (showing.get(tile) ?? was.rect).left - spot.rect.left;
+          t.getAnimations().filter(a => a.id === 'slide').forEach(a => a.cancel());
+          t.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { id: 'slide', duration: SLIDE, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+        }
+        continue;
+      }
       const to = spot.rect;
       // A claimed tile leaves from the middle of the table, where it was on show.
       let from = wasSpot?.tile === tile ? wasSpot.rect : was?.rect;

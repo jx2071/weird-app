@@ -97,7 +97,7 @@ export function ActionBar({ table }: { table: TableView }) {
       <div className="actions">
       {/* Once the table is playing, the moves stay on screen between turns and between hands. */}
       {table.phase === 'playing' && <>
-        <p className={table.you ? 'yourturn' : 'yourturn waiting'} role="status">{table.you ? t.yourAction : ''}</p>
+        <p className={table.you ? 'yourturn' : 'yourturn waiting'} role="status">{table.you && <span className="yourturn-text">{t.yourAction}</span>}</p>
         <Moves move={move} myBet={seat.bet} live={!!table.you} to={to} setTo={setTo} steps={steps} />
       </>}
       {hand?.runChooser === table.yourSeat && (

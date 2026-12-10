@@ -1,4 +1,4 @@
-import { BOT_LEVELS, type BotLevel, CLAIM_SECONDS, DEFAULT_MAHJONG, KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
+import { FLIGHT_SEATS, PLANES, type FlightAction, type FlightSettings, BOT_LEVELS, type BotLevel, CLAIM_SECONDS, DEFAULT_MAHJONG, KIND_COUNT, type MahjongAction, type MahjongSettings, GEMS, GEM_SEATS, TARGETS, TIERS, TOKENS, type Gem, type GemsAction, type GemsSettings, type Tokens, BIG_BLINDS, DEFAULT_NAME, GAMES, SEAT_COUNTS, STACKS, type TableSettings, type PokerAction, MAX_CHAT, MAX_NAME, MAX_SECONDS, MIN_SECONDS, PROMOTIONS, type GameId, type Identity, type Move, type RoomRules, type Side } from '@xiangqi/shared';
 import { RoomError } from '../rooms/Room.ts';
 
 // Anything can arrive over a socket, so every payload is checked here.
@@ -94,6 +94,18 @@ export function cleanGemsSettings(v: unknown): GemsSettings {
   const among = (list: readonly number[], n: unknown): n is number => list.includes(n as number);
   if (!among(GEM_SEATS, seats) || !among(TARGETS, target)) throw new RoomError('Bad request');
   return { seats, target, listed: cleanListed(listed) };
+}
+export function cleanFlightSettings(v: unknown): FlightSettings {
+  const { seats, listed } = record(v);
+  if (!FLIGHT_SEATS.includes(seats as never)) throw new RoomError('Bad request');
+  return { seats: seats as number, listed: cleanListed(listed) };
+}
+/** A 飛行棋 move, by shape only: the game checks it against the rules. */
+export function cleanFlightAction(v: unknown): FlightAction {
+  const a = record(v);
+  if (a.type === 'roll') return { type: 'roll' };
+  if (a.type === 'move' && Number.isInteger(a.plane) && (a.plane as number) >= 0 && (a.plane as number) < PLANES) return { type: 'move', plane: a.plane as number };
+  throw new RoomError('Bad request');
 }
 export function cleanMahjongSettings(v: unknown): MahjongSettings {
   const { rounds, claimSeconds = DEFAULT_MAHJONG.claimSeconds, listed } = record(v);

@@ -4,7 +4,7 @@ import type { AdminReply, DoneReply, Message, RoomSummary, RoomsReply } from '@x
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { Dialog } from '../components/Dialog.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
-import { BRAND, GEMS_ART, MAHJONG_ART, POKER_ART, faceOf } from '../lib/art.ts';
+import { BRAND, GEMS_ART, MAHJONG_ART, FLIGHT_ART, POKER_ART, faceOf } from '../lib/art.ts';
 import { useText } from '../lib/i18n.ts';
 import { SITE, roomPath } from '../lib/paths.ts';
 import { socket } from '../lib/socket.ts';
@@ -17,7 +17,7 @@ const writeToken = (token: string) => { try { if (token) localStorage.setItem(TO
 
 const REFRESH_MS = 4000;
 
-const artOf = (r: RoomSummary) => (r.kind === 'holdem' ? POKER_ART[0]! : r.kind === 'gems' ? GEMS_ART[0]! : r.kind === 'mahjong' ? MAHJONG_ART[0]! : faceOf(r.kind, 'red'));
+const artOf = (r: RoomSummary) => (r.kind === 'holdem' ? POKER_ART[0]! : r.kind === 'gems' ? GEMS_ART[0]! : r.kind === 'mahjong' ? MAHJONG_ART[0]! : r.kind === 'flight' ? FLIGHT_ART[0]! : faceOf(r.kind, 'red'));
 
 /** The admin login, folded away under one quiet button until it is wanted. */
 function AdminLogin({ onToken }: { onToken: (token: string) => void }) {
@@ -130,7 +130,7 @@ export function StatusPage() {
                       <div className="rl-meta">
                         <span className={`rl-phase rl-${r.phase}`}>{t.phaseName[r.phase]}</span>
                         {/* Gems is always casual, so only the games with a choice say which they are. */}
-                        {r.kind !== 'gems' && r.kind !== 'mahjong' && <span className={r.casual ? 'rl-pace' : 'rl-pace timed'}>{r.casual ? t.casualTag : t.timedTag}</span>}
+                        {r.kind !== 'gems' && r.kind !== 'mahjong' && r.kind !== 'flight' && <span className={r.casual ? 'rl-pace' : 'rl-pace timed'}>{r.casual ? t.casualTag : t.timedTag}</span>}
                         <span>{t.seatedOf(r.players, r.seats)}</span>
                         {r.watching > 0 && <span>{t.watchingN(r.watching)}</span>}
                         {r.host && <span className="rl-host">{t.hostedBy(r.host)}</span>}

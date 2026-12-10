@@ -1,7 +1,7 @@
 import { useText } from '../lib/i18n.ts';
 import { socket } from '../lib/socket.ts';
 
-type RemoveEvent = 'room:remove' | 'table:remove' | 'gems:remove' | 'mj:remove';
+type RemoveEvent = 'room:remove' | 'table:remove' | 'gems:remove' | 'mj:remove' | 'fly:remove';
 
 /**
  * The host's remove. In the waiting room (`anytime`) it is on everyone else; during a game only on someone

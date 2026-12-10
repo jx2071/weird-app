@@ -353,3 +353,43 @@ export const gomokuPiece: PieceBuilder = () => {
   holder.scale.setScalar(1.05);
   return holder;
 };
+
+/** The materials the 飛行棋 plane's parts were sorted into when it was converted, by name. */
+const PLANE_FINISH: Record<string, () => THREE.Material> = {
+  red: () => new THREE.MeshPhysicalMaterial({ color: 0xd4291a, roughness: 0.3, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.06 }),
+  dark: () => new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.55 }),
+  glass: () => new THREE.MeshPhysicalMaterial({ color: 0x1a2a3e, roughness: 0.04, metalness: 0.2, clearcoat: 1 }),
+  metal: () => new THREE.MeshPhysicalMaterial({ color: 0xc8ccd2, roughness: 0.22, metalness: 0.9 }),
+};
+
+/**
+ * 飛行棋: a red biplane (a Beechcraft 17 Staggerwing), banking toward the viewer. The model loads after the stage
+ * is up, from a compressed glTF; its normals are rebuilt with a crease so panels stay sharp and curves stay smooth.
+ */
+export const flightPiece: PieceBuilder = () => {
+  const holder = new THREE.Group();
+  void Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+    import('three/examples/jsm/utils/BufferGeometryUtils.js')])
+    .then(async ([{ GLTFLoader }, { MeshoptDecoder }, { toCreasedNormals }]) => {
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/art/flight/plane.glb');
+      const model = gltf.scene;
+      model.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const name = (o.material as THREE.Material).name;
+        o.geometry = toCreasedNormals(o.geometry, Math.PI / 5);
+        o.material = (PLANE_FINISH[name] ?? PLANE_FINISH.red!)();
+      });
+      // Centred on its middle, about 2.6 units wingtip to wingtip.
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      model.position.sub(mid);
+      const fit = new THREE.Group();
+      fit.add(model);
+      fit.scale.setScalar(2.6 / Math.max(size.x, size.y, size.z));
+      // The nose (+z in the model) turned to the right and a little toward the viewer, top tipped toward the camera.
+      fit.rotation.set(0.42, 1.0, -0.12);
+      holder.add(fit);
+    })
+    .catch(() => { /* the section keeps its words and light without the plane */ });
+  return holder;
+};
